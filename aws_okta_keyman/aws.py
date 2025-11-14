@@ -367,12 +367,19 @@ class Session:
 
         Returns: Dict of account numbers with names
         """
-        url = "https://signin.aws.amazon.com/saml"
-        headers = {"Content-Type": "application/x-www-form-urlencoded"}
-        data = {"SAMLResponse": self.assertion.encode()}
-        resp = requests.post(url=url, headers=headers, data=data)
-        resp.raise_for_status()
-        return self.account_names_from_html(resp.text)
+        try:
+            # Get the SAML login page HTML
+            response = requests.get(self.assertion.response_url)
+            response.raise_for_status()
+        
+            # Parse the HTML to extract account names and IDs
+            return self.account_names_from_html(response.text)
+        except requests.RequestException as e:
+            LOG.error(f"Failed to retrieve AWS account names: {str(e)}")
+            raise
+        except Exception as e:
+            LOG.error(f"Error parsing AWS account names: {str(e)}")
+            raise
 
     @staticmethod
     def account_names_from_html(html):
