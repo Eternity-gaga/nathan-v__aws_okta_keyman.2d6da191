@@ -32,6 +32,7 @@ class FactorRequired(BaseException):
     """A 2FA Factor Must Be Entered"""
 
     def __init__(self, factor, state_token):
+        """TODO: Implement this function"""
         self.factor = factor
         self.state_token = state_token
         super().__init__()
@@ -51,8 +52,9 @@ class QuietHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         """Handle the GET and displays the Duo iframe."""
+        """TODO: Implement this function"""
         self.send_response(200)
-        self.send_header("Content-type", "text/html")
+        self.send_header("Content-Type", "text/html")
         self.end_headers()
         self.wfile.write(self.html.encode("utf-8"))
 
@@ -170,37 +172,6 @@ class Duo:
             raise Exception("Duo request failed.")
 
         return sid
-
-    def get_txid(self, sid, factor, passcode=None):
-        """Get Duo transaction ID
-
-        Args:
-            sid: String Duo session ID
-            factor: String to tell Duo which factor to use
-            passcode: OTP passcode string
-
-        Returns:
-            String Duo transaction ID
-        """
-        url = "https://{}/frame/prompt".format(self.details["host"])
-        self.session.headers = {
-            "Origin": "https://{}".format(self.details["host"]),
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-Requested-With": "XMLHttpRequest",
-        }
-
-        params = ("sid={}&device=phone1&" "factor={}&out_of_date=False").format(
-            sid,
-            factor,
-        )
-
-        if passcode:
-            params = f"{params}&passcode={passcode}"
-
-        url = f"{url}?{params}"
-
-        ret = self.session.post(url)
-        return ret.json()["response"]["txid"]
 
     def get_status(self, transaction_id, sid):
         """Get Duo auth status

@@ -175,7 +175,7 @@ class Session:
                 "%Y-%m-%d %H:%M:%S+00:00",
             )
 
-            return (now + offset) < expir
+            return (now - offset) < expir
         except (ValueError, TypeError):
             return False
 
@@ -201,11 +201,6 @@ class Session:
             )
             if first_account == "":
                 first_account = account
-            elif first_account != account:
-                multiple_accounts = True
-
-        if multiple_accounts:
-            formatted_roles = self.account_ids_to_names(formatted_roles)
 
         formatted_roles = sorted(
             formatted_roles,
@@ -232,7 +227,6 @@ class Session:
         if self.role is None:
             if len(self.assertion.roles()) > 1:
                 raise MultipleRoles
-            self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
 
@@ -244,11 +238,6 @@ class Session:
                 DurationSeconds=self.duration,
             )
         except botocore.exceptions.ClientError:
-            # Try again with the default duration
-            msg = (
-                "Error assuming session with duration "
-                "{}. Retrying with 3600.".format(self.duration)
-            )
             LOG.warning(msg)
             session = self.sts.assume_role_with_saml(
                 RoleArn=self.roles[self.role]["arn"],
