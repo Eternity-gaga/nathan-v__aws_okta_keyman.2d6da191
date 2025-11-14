@@ -301,31 +301,29 @@ class Session:
 
         Returns: string URL for console login
         """
-        creds = {
+        session_json = {
             "sessionId": self.creds["AccessKeyId"],
             "sessionKey": self.creds["SecretAccessKey"],
-            "sessionToken": self.creds["SessionToken"],
+            "sessionToken": self.creds["SessionToken"]
         }
-
-        params = {
-            "Action": "getSigninToken",
-            "SessionDuration": self.duration,
-            "Session": json.dumps(creds),
-        }
-
-        token_url = "https://signin.aws.amazon.com/federation"
-        resp = requests.get(token_url, params=params)
-        token = resp.json()["SigninToken"]
-
-        console_url = "https%3A//console.aws.amazon.com/"
-        params = ("?Action=login&Issuer={}&Destination={}" "&SigninToken={}").format(
-            issuer,
-            console_url,
-            token,
+    
+        session_str = json.dumps(session_json)
+        session_param = f"Action=getSigninToken&Session={requests.utils.quote(session_str)}"
+        signin_url = f"https://signin.aws.amazon.com/federation?{session_param}"
+    
+        response = requests.get(signin_url)
+        response.raise_for_status()
+        signin_token = response.json()["SigninToken"]
+    
+        login_url = (
+            "https://signin.aws.amazon.com/federation"
+            f"?Action=login"
+            f"&Issuer={requests.utils.quote(issuer)}"
+            f"&Destination={requests.utils.quote('https://console.aws.amazon.com/')}"
+            f"&SigninToken={signin_token}"
         )
-
-        url = f"https://signin.aws.amazon.com/federation{params}"
-        return url
+    
+        return login_url
 
     def export_creds_to_var_string(self):
         """Export the current credentials as environment vaiables"""
