@@ -44,10 +44,11 @@ class QuietHandler(BaseHTTPRequestHandler):
 
     def __init__(self, html, *args):
         self.html = html
-        super().__init__(*args)
+        BaseHTTPRequestHandler.__init__(self, *args)
 
     def log_message(self, _format, *args):
         """Mute the server log."""
+        return
 
     def do_GET(self):
         """Handle the GET and displays the Duo iframe."""
@@ -163,11 +164,11 @@ class Duo:
             except KeyError:
                 raise Exception("Location missing from auth response header.")
         elif ret.status_code == 200 and sid is None:
+            raise Exception("Duo request failed.")
+        else:
             sid = ret.json()["response"]["sid"]
             certs_url = ret.json()["response"]["certs_url"]
             sid = self.do_auth(sid, certs_url)
-        else:
-            raise Exception("Duo request failed.")
 
         return sid
 
@@ -186,21 +187,27 @@ class Duo:
         self.session.headers = {
             "Origin": "https://{}".format(self.details["host"]),
             "Content-Type": "application/x-www-form-urlencoded",
-            "X-Requested-With": "XMLHttpRequest",
         }
 
-        params = ("sid={}&device=phone1&" "factor={}&out_of_date=False").format(
-            sid,
-            factor,
-        )
-
+        data = {
+            "sid": sid,
+            "factor": factor,
+            "out_of_date": False,
+        }
+    
         if passcode:
-            params = f"{params}&passcode={passcode}"
+            data["passcode"] = passcode
 
-        url = f"{url}?{params}"
+        ret = self.session.post(url, data=data)
 
-        ret = self.session.post(url)
-        return ret.json()["response"]["txid"]
+        if ret.status_code != 200:
+            raise Exception("Failed to initiate Duo transaction")
+
+        result = ret.json()
+        if result["stat"] != "OK":
+            raise Exception("Duo transaction initiation failed")
+
+        return result["response"]["txid"]
 
     def get_status(self, transaction_id, sid):
         """Get Duo auth status
@@ -263,12 +270,6 @@ class Duo:
         Returns:
             String Duo authorization to use in the Okta callback
         """
-        url = "https://{}{}?sid={}".format(self.details["host"], url, sid)
-        self.session.headers = {
-            "Origin": "https://{}".format(self.details["host"]),
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-Requested-With": "XMLHttpRequest",
-        }
 
         ret = self.session.post(url)
 
