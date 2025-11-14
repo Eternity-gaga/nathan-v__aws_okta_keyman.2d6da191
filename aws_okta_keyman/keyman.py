@@ -55,9 +55,6 @@ class Keyman:
         except ValueError as err:
             self.log.fatal(err)
             sys.exit(1)
-        if self.config.debug:
-            self.log.setLevel(logging.DEBUG)
-            self.debug_requests_on()
 
     def main(self):
         """Execute primary logic path."""
