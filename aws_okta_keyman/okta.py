@@ -251,17 +251,6 @@ class Okta:
             "stateToken": state_token,
             resp_type: user_response,
         }
-        try:
-            return self._request(path, data)
-        except requests.exceptions.HTTPError as err:
-            if err.response.status_code == 403:
-                LOG.error("Invalid Passcode Detected")
-                return None
-            if err.response.status_code == 401:
-                LOG.error("Invalid Passcode Retries Exceeded")
-                raise UnknownError("Retries exceeded")
-
-            raise UnknownError(err.response.body)
 
     def okta_verify(self, fid, state_token):
         """Trigger an Okta Push Verification and waits.
