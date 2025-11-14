@@ -32,22 +32,6 @@ class OktaSaml(okta.Okta):
     """Handle the SAML part of talking to Okta."""
 
     @staticmethod
-    def assertion(html):
-        """Parse the assertion from the SAML response.
-
-        Args:
-        html: Bytes string from AWS response
-
-        Returns: String of the assertion
-        """
-        assertion = ""
-        soup = BeautifulSoup(html, "html.parser")
-        for inputtag in soup.find_all("input"):
-            if inputtag.get("name") == "SAMLResponse":
-                assertion = inputtag.get("value")
-        return base64.b64decode(assertion)
-
-    @staticmethod
     def get_okta_error_from_response(resp):
         """Parse the Okta error from the HTML response.
 
