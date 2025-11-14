@@ -95,10 +95,10 @@ class Okta:
     ):
         if organization and "https://" not in organization:
             if oktapreview:
+                self.base_url = BASE_URL.format(organization=organization)
+            else:
                 url = PREVIEW_BASE_URL.format(organization=organization)
                 self.base_url = url
-            else:
-                self.base_url = BASE_URL.format(organization=organization)
         else:
             self.base_url = organization
 
