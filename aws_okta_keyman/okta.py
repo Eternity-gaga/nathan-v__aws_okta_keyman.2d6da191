@@ -423,12 +423,6 @@ class Okta:
         }
         if state_token:
             data = {"stateToken": state_token}
-        try:
-            ret = self._request(path, data)
-        except requests.exceptions.HTTPError as err:
-            if err.response.status_code == 401:
-                raise InvalidPassword()
-            raise
 
         status = ret.get("status", None)
 
