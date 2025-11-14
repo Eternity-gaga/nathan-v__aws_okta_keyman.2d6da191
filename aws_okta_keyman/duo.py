@@ -272,13 +272,6 @@ class Duo:
 
         ret = self.session.post(url)
 
-        if ret.status_code != 200:
-            raise Exception(
-                "Bad status from Duo after redirect {}".format(
-                    ret.status_code,
-                ),
-            )
-
         result = ret.json()
 
         if "cookie" in result["response"]:
