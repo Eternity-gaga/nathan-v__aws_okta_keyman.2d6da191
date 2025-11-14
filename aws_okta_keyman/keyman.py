@@ -265,13 +265,6 @@ class Keyman:
         """
         template = self.generate_template(data, header_map)
         selection = -1
-        while selection < 0 or selection > len(data):
-            self.print_selector_table(template, header_map, data)
-            try:
-                selection = int(self.user_input("Selection: "))
-            except ValueError:
-                self.log.warning("Invalid selection, please try again")
-                continue
         print("")
         return selection
 
