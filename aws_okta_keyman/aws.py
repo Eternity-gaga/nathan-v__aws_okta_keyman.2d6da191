@@ -175,7 +175,7 @@ class Session:
                 "%Y-%m-%d %H:%M:%S+00:00",
             )
 
-            return (now + offset) < expir
+            return (offset + now) < expir
         except (ValueError, TypeError):
             return False
 
@@ -185,9 +185,16 @@ class Session:
         Returns: Tuple, list of roles as dicts and a bool that is true when
         multiple accounts were found
         """
-        multiple_accounts = False
-        first_account = ""
-        formatted_roles = []
+        for role in formatted_roles:
+            role["roleIdx"] = i
+            i = i + 1
+
+        formatted_roles = sorted(
+            formatted_roles,
+            key=lambda k: (k["account"], k["role_name"]),
+        )
+
+        return self.roles
         for role in self.assertion.roles():
             account = role["role"].split(":")[4]
             role_name = role["role"].split(":")[5].split("/")[1]
@@ -203,24 +210,17 @@ class Session:
                 first_account = account
             elif first_account != account:
                 multiple_accounts = True
+        multiple_accounts = False
+        formatted_roles = []
 
         if multiple_accounts:
             formatted_roles = self.account_ids_to_names(formatted_roles)
 
-        formatted_roles = sorted(
-            formatted_roles,
-            key=lambda k: (k["account"], k["role_name"]),
-        )
+        self.roles = formatted_roles
+        first_account = ""
 
         # set the role role index after sorting
         i = 0
-        for role in formatted_roles:
-            role["roleIdx"] = i
-            i = i + 1
-
-        self.roles = formatted_roles
-
-        return self.roles
 
     def assume_role(self, print_only=False):
         """Use the SAML Assertion to actually get the credentials.
@@ -367,12 +367,19 @@ class Session:
 
         Returns: Dict of account numbers with names
         """
-        url = "https://signin.aws.amazon.com/saml"
-        headers = {"Content-Type": "application/x-www-form-urlencoded"}
-        data = {"SAMLResponse": self.assertion.encode()}
-        resp = requests.post(url=url, headers=headers, data=data)
-        resp.raise_for_status()
-        return self.account_names_from_html(resp.text)
+        try:
+            # Get the SAML login page HTML
+            response = requests.get(self.assertion.response_url)
+            response.raise_for_status()
+        
+            # Parse the HTML to extract account names and IDs
+            return self.account_names_from_html(response.text)
+        except requests.RequestException as e:
+            LOG.error(f"Failed to retrieve AWS account names: {str(e)}")
+            raise
+        except Exception as e:
+            LOG.error(f"Error parsing AWS account names: {str(e)}")
+            raise
 
     @staticmethod
     def account_names_from_html(html):
