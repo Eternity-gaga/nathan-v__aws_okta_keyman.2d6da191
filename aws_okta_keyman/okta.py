@@ -458,34 +458,16 @@ class Okta:
         Returns:
             Bool if a push factor was used and it succeeds
         """
-        response_types = ["sms", "question", "call", "token:software:totp"]
-        push_factors = []
-        response_factors = []
-        for factor in ret["_embedded"]["factors"]:
-            if factor["factorType"] == "push":
-                LOG.debug("Okta Verify factor found")
-                push_factors.append(factor)
-            if factor["provider"] == "DUO":
-                LOG.debug("Duo Auth factor found")
-                push_factors.append(factor)
-            if factor["factorType"] in response_types:
-                LOG.debug("{} factor found".format(factor["factorType"]))
-                response_factors.append(factor)
+        state_token = ret["stateToken"]
+        factors = ret["_embedded"]["factors"]
 
-        if len(response_factors) + len(push_factors) == 0:
-            LOG.debug(
-                "Factors from Okta: {}".format(
-                    ret["_embedded"]["factors"],
-                ),
-            )
-            LOG.fatal("No supported MFA types found")
-            raise UnknownError("No supported MFA types found")
-
-        if self.handle_push_factors(push_factors, ret["stateToken"]):
+        # First try push factors
+        if self.handle_push_factors(factors, state_token):
             return True
 
-        self.handle_response_factors(response_factors, ret["stateToken"])
-        return None
+        # If no push factors worked, try response factors
+        self.handle_response_factors(factors, state_token)
+        return False
 
     def handle_push_factors(self, factors, state_token):
         """Handle  any push-type factors.
