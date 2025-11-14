@@ -183,9 +183,6 @@ class Config:
         config = arg_parser.parse_args(args=self.argv[1:])
         config_dict = vars(config)
 
-        for key in config_dict:
-            setattr(self, key, config_dict[key])
-
     @staticmethod
     def main_args(arg_group, required=False):
         """Handle primary arguments for the script; things we must have to run.
