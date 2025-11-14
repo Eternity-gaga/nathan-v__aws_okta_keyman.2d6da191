@@ -56,10 +56,6 @@ class Credentials:
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
         config = configparser.ConfigParser(interpolation=None)
-        try:
-            config.read_file(open(self.filename))
-        except OSError:
-            LOG.debug(f"Unable to open {self.filename}")
 
         if not config.has_section(name):
             config.add_section(name)
@@ -109,50 +105,27 @@ class Session:
     objects.
     """
 
-    def __init__(
-        self,
-        assertion,
-        credential_path="~/.aws",
-        profile="default",
-        region="us-east-1",
-        role=None,
-        session_duration=None,
-    ):
-        cred_dir = os.path.expanduser(credential_path)
-        cred_file = os.path.join(cred_dir, "credentials")
-
-        boto_logger = logging.getLogger("botocore")
-        boto_logger.setLevel(logging.WARNING)
-
-        if not os.path.exists(cred_dir):
-            LOG.info(
-                "Creating missing AWS Credentials dir {dir} 📁".format(
-                    dir=cred_dir,
-                ),
-            )
-            os.makedirs(cred_dir)
-
+    def __init__(self, assertion, credential_path='~/.aws', profile='default',
+        region='us-east-1', role=None, session_duration=None):
+        """Initialize the AWS Session with SAML assertion and configuration."""
+        self.assertion = assertion
+        self.credential_path = os.path.expanduser(credential_path)
         self.profile = profile
         self.region = region
-        boto3.setup_default_session()
-        self.sts = boto3.client("sts", region_name=self.region)
-        self.assertion = SamlAssertion(assertion)
-        self.writer = Credentials(cred_file)
-
-        # Populated by self.assume_role()
-        self.creds = {
-            "AccessKeyId": None,
-            "SecretAccessKey": None,
-            "SessionToken": None,
-            "Expiration": None,
-        }
-        self.session_token = None
         self.role = role
-        if session_duration:
-            self.duration = session_duration
-        else:
-            self.duration = 3600
-        self.available_roles()
+        self.duration = session_duration if session_duration else 3600
+        self.creds = None
+        self.roles = None
+
+        # Ensure credential path exists
+        if not os.path.exists(self.credential_path):
+            os.makedirs(self.credential_path, mode=0o700)
+
+        credentials_file = os.path.join(self.credential_path, 'credentials')
+        self.writer = Credentials(credentials_file)
+
+        # Initialize STS client
+        self.sts = boto3.client('sts', region_name=self.region)
 
     @property
     def is_valid(self):
