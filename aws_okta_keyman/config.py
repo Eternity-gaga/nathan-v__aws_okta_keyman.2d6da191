@@ -156,12 +156,6 @@ class Config:
 
     def parse_args(self, main_required=True):
         """Return a configured ArgumentParser for the CLI options."""
-        arg_parser = argparse.ArgumentParser(
-            prog=self.argv[0],
-            formatter_class=argparse.RawDescriptionHelpFormatter,
-            epilog=self.usage_epilog(),
-            description=f"AWS Okta Keyman v{__version__}",
-        )
         # Remove the default optional arguments section that always shows up.
         # It's not necessary, and can cause confusion.
         #   https://stackoverflow.com/questions/24180527/
