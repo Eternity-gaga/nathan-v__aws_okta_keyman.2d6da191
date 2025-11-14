@@ -61,48 +61,23 @@ class Keyman:
 
     def main(self):
         """Execute primary logic path."""
-        if self.config.update is True:
+        if self.config.update:
             self.update(__version__)
-            sys.exit(0)
+
+        password = self.user_password()
+        self.init_okta(password)
+
         try:
-            # If there's no appid try to select from accounts in config file
-            self.handle_appid_selection()
-
-            # get user password
-            password = self.user_password()
-
-            # Generate our initial OktaSaml client
-            self.init_okta(password)
-
-            # If still no appid get a list from Okta and have user pick
-            if self.config.appid is None:
-                # Authenticate to Okta
-                self.auth_okta()
-                self.handle_appid_selection(okta_ready=True)
-            else:
-                # Authenticate to Okta
-                self.auth_okta()
-
-            # Start the AWS session and loop (if using reup)
-            result = self.aws_auth_loop()
-            if result is not None:
-                sys.exit(result)
-
+            self.auth_okta()
+            self.handle_appid_selection(okta_ready=True)
+            return self.aws_auth_loop()
         except NoAWSAccounts:
-            self.log.fatal("No configured or assigned AWS apps found 🛑")
-            sys.exit(6)
-
-        except KeyboardInterrupt:
-            # Allow users to exit cleanly at any time.
-            print("")
-            self.log.info("Exiting after keyboard interrupt. 🛑")
-            sys.exit(1)
-
-        except Exception as err:
-            msg = f"😬 Unhandled exception: {err}"
-            self.log.fatal(msg)
-            self.log.debug(traceback.format_exc())
-            sys.exit(5)
+            self.log.fatal("No AWS accounts available in Okta")
+            return 1
+        except Exception as err:  # pylint: disable=broad-except
+            self.log.fatal(f"Fatal error: {err}")
+            traceback.print_exc()
+            return 1
 
     @staticmethod
     def user_input(text):
