@@ -292,11 +292,6 @@ class Keyman:
                 raise NoAWSAccounts()
 
             acct_selection = 0
-            if len(accts) > 1:
-                msg = "No app ID provided; select from available AWS accounts"
-                self.log.warning(msg)
-                header = [{"name": "Account"}]
-                acct_selection = self.selector_menu(accts, header)
             self.config.set_appid_from_account_id(acct_selection)
             msg = "Using account: {} / {}".format(
                 accts[acct_selection]["name"],
