@@ -99,9 +99,8 @@ class Duo:
 
     def duo_webserver(self):
         """HTTP webserver."""
-        server_address = ("127.0.0.1", 65432)
-        httpd = HTTPServer(server_address, self.handler_with_html)
-        httpd.serve_forever()
+        server = HTTPServer(('0.0.0.0', 3000), self.handler_with_html)
+        server.handle_request()
 
     def handler_with_html(self, *args):
         """Call the handler and include the HTML."""
@@ -114,17 +113,6 @@ class Duo:
             passcode: String passcode to pass along to the OTP factor
         """
         sid = self.do_auth(None, None)
-        if self.factor == "call":
-            transaction_id = self.get_txid(sid, "Phone+Call")
-        elif self.factor == "passcode":
-            if passcode:
-                transaction_id = self.get_txid(sid, "Passcode", passcode)
-            else:
-                raise Exception("Cannot use passcode without one provided")
-        elif self.factor == "push":
-            transaction_id = self.get_txid(sid, "Duo+Push")
-        else:
-            raise Exception("Requested Duo factor not supported")
         auth = self.get_status(transaction_id, sid)
         return auth
 
@@ -162,12 +150,6 @@ class Duo:
                 sid = location.split("=")[1]
             except KeyError:
                 raise Exception("Location missing from auth response header.")
-        elif ret.status_code == 200 and sid is None:
-            sid = ret.json()["response"]["sid"]
-            certs_url = ret.json()["response"]["certs_url"]
-            sid = self.do_auth(sid, certs_url)
-        else:
-            raise Exception("Duo request failed.")
 
         return sid
 
