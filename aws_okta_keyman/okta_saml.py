@@ -28,7 +28,7 @@ from aws_okta_keyman.metadata import __version__
 LOG = logging.getLogger(__name__)
 
 
-class OktaSaml(okta.Okta):
+class OktaSaml():
     """Handle the SAML part of talking to Okta."""
 
     @staticmethod
