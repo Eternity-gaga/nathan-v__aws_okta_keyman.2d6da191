@@ -41,7 +41,6 @@ class OktaSaml(okta.Okta):
         Returns: String of the assertion
         """
         assertion = ""
-        soup = BeautifulSoup(html, "html.parser")
         for inputtag in soup.find_all("input"):
             if inputtag.get("name") == "SAMLResponse":
                 assertion = inputtag.get("value")
