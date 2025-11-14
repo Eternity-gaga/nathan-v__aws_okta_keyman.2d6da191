@@ -377,25 +377,24 @@ class Okta:
             Dict (JSON) of API response for the MFA status if successful
             otherwise None
         """
-        try:
-            while ret["status"] != "SUCCESS":
-                LOG.info("Waiting for MFA success...")
-                time.sleep(sleep)
-
-                if ret.get("factorResult", "REJECTED") == "REJECTED":
-                    LOG.error("Duo Push REJECTED")
-                    return None
-
-                if ret.get("factorResult", "TIMEOUT") == "TIMEOUT":
-                    LOG.error("Duo Push TIMEOUT")
-                    return None
-
-                links = ret.get("_links")
-                ret = self._request(links["next"]["href"], data)
-            return ret
-        except KeyboardInterrupt:
-            LOG.info("User canceled waiting for MFA success.")
-            raise
+        while True:
+            status = ret.get('status', None)
+        
+            if status == 'SUCCESS':
+                return ret
+            if status in ('REJECTED', 'FAILED', 'CANCELLED'):
+                LOG.error(f"MFA verification failed with status: {status}")
+                return None
+            if status == 'TIMEOUT':
+                LOG.error("MFA verification timed out")
+                return None
+            
+            LOG.debug(f"MFA status: {status}, waiting {sleep} seconds...")
+            time.sleep(sleep)
+        
+            # Make another verification request
+            path = f"/authn/factors/{data['fid']}/verify"
+            ret = self._request(path, data)
 
     def auth(self, state_token=None):
         """Perform an initial authentication against Okta.
