@@ -216,35 +216,6 @@ class Keyman:
     def update(self, this_version):
         self.log.info("Checking AWS Okta Keyman current version on Pypi")
         pip_version = self.get_pip_version()
-        if pip_version > this_version:
-            self.log.info(f"New version {pip_version}. Updaing..")
-            os = platform.system()
-            if os == "Darwin":
-                result = subprocess.check_call(
-                    [
-                        "brew",
-                        "upgrade",
-                        "aws_okta_keyman",
-                    ],
-                )
-            else:
-                result = subprocess.check_call(
-                    [
-                        sys.executable,
-                        "-m",
-                        "pip",
-                        "install",
-                        "--upgrade",
-                        "aws-okta-keyman",
-                    ],
-                )
-            if result == 0:
-                self.log.info("AWS Okta Keyman updated.")
-            else:
-                msg = "Error updating Keyman. Please try updating manually."
-                self.log.warning(msg)
-        else:
-            self.log.info("Keyman is up to date")
 
     @staticmethod
     def get_pip_version():
