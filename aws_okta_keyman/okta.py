@@ -200,8 +200,6 @@ class Okta:
         if len(passcode) > 6 or len(passcode) < 5:
             LOG.error("Passcodes must be 5 or 6 digits")
             return None
-
-        valid = self.send_user_response(fid, state_token, passcode, "passCode")
         if valid:
             self.set_token(valid)
             return True
