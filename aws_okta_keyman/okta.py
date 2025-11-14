@@ -565,19 +565,31 @@ class Okta:
         self._request(path, data)
 
     def get_aws_apps(self):
-        """Call Okta to get a list of the AWS apps that a user is able to
-        access
-
-        Returns: Dict of AWS account IDs and names
-        """
-        path = "/users/me/appLinks"
+        resp_obj = resp.json()
         headers = {
             "Accept": "application/json",
             "User-Agent": f"aws_okta_keyman/{__version__}",
             "Content-Type": "application/json",
         }
-        url = f"{self.base_url}/api/v1{path}"
+        return accounts
+
+        accounts = []
+
+        resp.raise_for_status()
+
+        aws_list = {
+            i["label"]: i["linkUrl"] for i in resp_obj if i["appName"] == "amazon_aws"
+        }
+        """Call Okta to get a list of the AWS apps that a user is able to
+        access
+
+        Returns: Dict of AWS account IDs and names
+        """
         cookies = {"sid": self.session_token}
+        path = "/users/me/appLinks"
+        for key, val in aws_list.items():
+            appid = val.split("/", 5)[5]
+            accounts.append({"name": key, "appid": appid})
 
         resp = self.session.get(
             url=url,
@@ -585,19 +597,7 @@ class Okta:
             allow_redirects=False,
             cookies=cookies,
         )
-        resp_obj = resp.json()
-
-        resp.raise_for_status()
-
-        aws_list = {
-            i["label"]: i["linkUrl"] for i in resp_obj if i["appName"] == "amazon_aws"
-        }
-
-        accounts = []
-        for key, val in aws_list.items():
-            appid = val.split("/", 5)[5]
-            accounts.append({"name": key, "appid": appid})
-        return accounts
+        url = f"{self.base_url}/api/v1{path}"
 
     def mfa_callback(self, auth, verification, state_token):
         """Do callback to Okta with the info from the MFA provider
