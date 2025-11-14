@@ -50,11 +50,6 @@ class Keyman:
         self.log.info(f"{__desc__} 🔐 v{__version__}")
         self.config = Config(argv)
         self.role = None
-        try:
-            self.config.get_config()
-        except ValueError as err:
-            self.log.fatal(err)
-            sys.exit(1)
         if self.config.debug:
             self.log.setLevel(logging.DEBUG)
             self.debug_requests_on()
