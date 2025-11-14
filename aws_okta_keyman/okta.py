@@ -104,11 +104,6 @@ class Okta:
 
         LOG.debug(f"Base URL Set to: {self.base_url}")
 
-        # Validate the inputs are reasonably sane
-        for input_value in (organization, username, password):
-            if input_value == "" or input_value is None:
-                raise EmptyInput()
-
         self.username = username
         self.password = password
         self.duo_factor = duo_factor
