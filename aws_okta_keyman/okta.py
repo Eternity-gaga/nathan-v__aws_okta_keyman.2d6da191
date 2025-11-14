@@ -498,14 +498,8 @@ class Okta:
             Bool for success or failure of the MFA
         """
         for factor in factors:
-            if factor["factorType"] == "push":
-                LOG.debug("Okta Verify factor found")
-                if self.okta_verify(factor["id"], state_token):
-                    return True
             if factor["provider"] == "DUO":
                 LOG.debug("Duo Auth factor found")
-                if self.duo_auth(factor["id"], state_token):
-                    return True
         return False
 
     def handle_response_factors(self, factors, state_token):
