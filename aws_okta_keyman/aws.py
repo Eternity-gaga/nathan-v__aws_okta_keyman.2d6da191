@@ -124,14 +124,6 @@ class Session:
         boto_logger = logging.getLogger("botocore")
         boto_logger.setLevel(logging.WARNING)
 
-        if not os.path.exists(cred_dir):
-            LOG.info(
-                "Creating missing AWS Credentials dir {dir} 📁".format(
-                    dir=cred_dir,
-                ),
-            )
-            os.makedirs(cred_dir)
-
         self.profile = profile
         self.region = region
         boto3.setup_default_session()
@@ -148,10 +140,6 @@ class Session:
         }
         self.session_token = None
         self.role = role
-        if session_duration:
-            self.duration = session_duration
-        else:
-            self.duration = 3600
         self.available_roles()
 
     @property
@@ -229,40 +217,46 @@ class Session:
         and get back a set of temporary credentials. These are written out to
         disk and can be used for an hour before they need to be replaced.
         """
-        if self.role is None:
-            if len(self.assertion.roles()) > 1:
-                raise MultipleRoles
-            self.role = 0
+        if not self.role and len(self.roles) > 1:
+            raise MultipleRoles("Multiple roles available, please specify one")
 
-        LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
+        role_arn = self.role if self.role else self.roles[0]["arn"]
+        principal_arn = None
+
+        # Find the matching principal ARN for the selected role
+        for role in self.assertion.roles():
+            if role["role"] == role_arn:
+                principal_arn = role["principle"]
+                break
+
+        if not principal_arn:
+            raise InvalidSaml("No matching principal ARN found for role")
 
         try:
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
+            response = self.sts.assume_role_with_saml(
+                RoleArn=role_arn,
+                PrincipalArn=principal_arn,
                 SAMLAssertion=self.assertion.encode(),
                 DurationSeconds=self.duration,
             )
-        except botocore.exceptions.ClientError:
-            # Try again with the default duration
-            msg = (
-                "Error assuming session with duration "
-                "{}. Retrying with 3600.".format(self.duration)
-            )
-            LOG.warning(msg)
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
-                SAMLAssertion=self.assertion.encode(),
-                DurationSeconds=3600,
-            )
 
-        self.creds = session["Credentials"]
+            self.creds = {
+                "AccessKeyId": response["Credentials"]["AccessKeyId"],
+                "SecretAccessKey": response["Credentials"]["SecretAccessKey"],
+                "SessionToken": response["Credentials"]["SessionToken"],
+                "Expiration": response["Credentials"]["Expiration"].strftime(
+                    "%Y-%m-%d %H:%M:%S+00:00",
+                ),
+            }
 
-        if print_only:
-            self._print_creds()
-        else:
-            self._write()
+            if print_only:
+                self._print_creds()
+            else:
+                self._write()
+
+        except botocore.exceptions.ClientError as err:
+            LOG.error(f"Failed to assume role: {err}")
+            raise
 
     def _write(self):
         """Write out our secrets to the Credentials object."""
