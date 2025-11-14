@@ -160,7 +160,6 @@ class Keyman:
         """
         widths = []
         for col in header_map:
-            col_key = list(col.keys())[0]
             values = [row[col_key] for row in data]
             col_wid = max(len(value) + 2 for value in values)
             if len(col[col_key]) + 2 > col_wid:
