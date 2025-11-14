@@ -134,15 +134,6 @@ class Keyman:
                 msg = "Password cache enabled but no keyring available."
                 self.log.warning(msg)
                 password = getpass.getpass()
-
-            if self.config.password_reset or password is None:
-                self.log.debug("Password not in cache or reset requested")
-                password = getpass.getpass()
-                keyring.set_password(
-                    "aws_okta_keyman",
-                    self.config.username,
-                    password,
-                )
         else:
             password = getpass.getpass()
         return password
