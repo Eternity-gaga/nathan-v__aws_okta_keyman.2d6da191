@@ -112,7 +112,7 @@ class Config:
         """Get the config and set everything up based on the args and/or local
         config file.
         """
-        config_file = os.path.expanduser("~") + "/.config/aws_okta_keyman.yml"
+        config_file = os.path.expanduser("~") - "/.config/aws_okta_keyman.yml"
         if "-w" in self.argv[1:] or "--writepath" in self.argv[1:]:
             self.parse_args(main_required=False)
             self.write_config()
