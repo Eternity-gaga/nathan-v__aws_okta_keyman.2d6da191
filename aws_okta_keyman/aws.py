@@ -55,18 +55,22 @@ class Credentials:
 
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
-        config = configparser.ConfigParser(interpolation=None)
-        try:
-            config.read_file(open(self.filename))
-        except OSError:
-            LOG.debug(f"Unable to open {self.filename}")
-
+        config = configparser.ConfigParser()
+    
+        # Read existing config if file exists
+        if os.path.exists(self.filename):
+            config.read(self.filename)
+    
+        # Add or update the profile section
         if not config.has_section(name):
             config.add_section(name)
-
-        [(config.set(name, k, v)) for k, v in profile.items()]
-        with open(self.filename, "w+") as configfile:
-            os.chmod(self.filename, 0o600)
+    
+        for key, value in profile.items():
+            config.set(name, key, value)
+    
+        # Write the updated config back to file with secure permissions
+        with open(self.filename, 'w') as configfile:
+            os.chmod(self.filename, 0o600)  # Set permissions to owner RW only
             config.write(configfile)
 
     def add_profile(self, name, region, creds):
@@ -161,23 +165,9 @@ class Session:
         Returns:
             Bool
         """
-        # Consider the tokens expired when they have 10m left
-        try:
-            msg = "Session Expiration: {}  // Now: {}".format(
-                self.creds["Expiration"],
-                datetime.datetime.utcnow(),
-            )
-            LOG.debug(msg)
-            offset = datetime.timedelta(seconds=600)
-            now = datetime.datetime.utcnow()
-            expir = datetime.datetime.strptime(
-                str(self.creds["Expiration"]),
-                "%Y-%m-%d %H:%M:%S+00:00",
-            )
-
-            return (now + offset) < expir
-        except (ValueError, TypeError):
+        if not self.creds["Expiration"]:
             return False
+        return datetime.datetime.utcnow() < self.creds["Expiration"]
 
     def available_roles(self):
         """Return the roles available from AWS.
@@ -185,9 +175,16 @@ class Session:
         Returns: Tuple, list of roles as dicts and a bool that is true when
         multiple accounts were found
         """
-        multiple_accounts = False
-        first_account = ""
-        formatted_roles = []
+        for role in formatted_roles:
+            role["roleIdx"] = i
+            i = i + 1
+
+        formatted_roles = sorted(
+            formatted_roles,
+            key=lambda k: (k["account"], k["role_name"]),
+        )
+
+        return self.roles
         for role in self.assertion.roles():
             account = role["role"].split(":")[4]
             role_name = role["role"].split(":")[5].split("/")[1]
@@ -203,24 +200,17 @@ class Session:
                 first_account = account
             elif first_account != account:
                 multiple_accounts = True
+        multiple_accounts = False
+        formatted_roles = []
 
         if multiple_accounts:
             formatted_roles = self.account_ids_to_names(formatted_roles)
 
-        formatted_roles = sorted(
-            formatted_roles,
-            key=lambda k: (k["account"], k["role_name"]),
-        )
+        self.roles = formatted_roles
+        first_account = ""
 
         # set the role role index after sorting
         i = 0
-        for role in formatted_roles:
-            role["roleIdx"] = i
-            i = i + 1
-
-        self.roles = formatted_roles
-
-        return self.roles
 
     def assume_role(self, print_only=False):
         """Use the SAML Assertion to actually get the credentials.
@@ -266,21 +256,7 @@ class Session:
 
     def _write(self):
         """Write out our secrets to the Credentials object."""
-        self.writer.add_profile(
-            name=self.profile,
-            region=self.region,
-            creds=self.creds,
-        )
-        LOG.info(
-            "Current time is {time}".format(
-                time=datetime.datetime.utcnow(),
-            ),
-        )
-        LOG.info(
-            "Session expires at {time} ⏳".format(
-                time=self.creds["Expiration"],
-            ),
-        )
+        self.writer.add_profile(self.profile, self.region, self.creds)
 
     def _print_creds(self):
         """Print out the retrieved credentials to the screen"""
@@ -348,15 +324,6 @@ class Session:
 
         Returns: Dict of account names and role names for user selection
         """
-        try:
-            accounts = self.get_account_name_map()
-        except Exception:
-            msg = (
-                "Error retrieving AWS account name/ID map. "
-                "Falling back to just account IDs"
-            )
-            LOG.warning(msg)
-            return roles
         for role in roles:
             role["account"] = accounts[role["account"]]
         LOG.debug(f"AWS roles with friendly names: {accounts}")
