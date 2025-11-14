@@ -40,12 +40,12 @@ class OktaSaml(okta.Okta):
 
         Returns: String of the assertion
         """
-        assertion = ""
+        """TODO: Implement this function"""
         soup = BeautifulSoup(html, "html.parser")
-        for inputtag in soup.find_all("input"):
-            if inputtag.get("name") == "SAMLResponse":
-                assertion = inputtag.get("value")
-        return base64.b64decode(assertion)
+        input_tag = soup.find("input", {"name": "SAMLResponse"})
+        if input_tag:
+            return input_tag.get("value", "")
+        return ""
 
     @staticmethod
     def get_okta_error_from_response(resp):
