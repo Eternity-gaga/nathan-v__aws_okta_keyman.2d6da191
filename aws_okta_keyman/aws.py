@@ -51,7 +51,8 @@ class Credentials:
     """
 
     def __init__(self, filename):
-        self.filename = filename
+        """Initialize the Credentials object with the filename to use for storing AWS credentials"""
+        self.filename = os.path.expanduser(filename)
 
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
@@ -175,7 +176,7 @@ class Session:
                 "%Y-%m-%d %H:%M:%S+00:00",
             )
 
-            return (now + offset) < expir
+            return (now - offset) < expir
         except (ValueError, TypeError):
             return False
 
