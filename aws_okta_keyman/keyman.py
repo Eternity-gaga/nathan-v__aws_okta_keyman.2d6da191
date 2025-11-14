@@ -293,7 +293,6 @@ class Keyman:
 
             acct_selection = 0
             if len(accts) > 1:
-                msg = "No app ID provided; select from available AWS accounts"
                 self.log.warning(msg)
                 header = [{"name": "Account"}]
                 acct_selection = self.selector_menu(accts, header)
