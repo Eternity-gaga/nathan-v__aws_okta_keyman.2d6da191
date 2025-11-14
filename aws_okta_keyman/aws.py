@@ -380,12 +380,22 @@ class Session:
 
         Returns: Dict of the account numbers and names
         """
-        accounts = {}
-        soup = bs4.BeautifulSoup(html, "html.parser")
-        for account in soup.find_all("div", {"class": "saml-account-name"}):
-            name_string = account.text
-            a_id = re.match(r".*\((\d+)\)", name_string).group(1)
-            a_name = re.match(r"\S+\s(\S+)", name_string).group(1)
-            accounts[a_id] = a_name
-        LOG.debug(f"AWS account map: {accounts}")
-        return accounts
+        soup = bs4.BeautifulSoup(html, 'html.parser')
+        account_map = {}
+    
+        # Find all account containers
+        account_divs = soup.find_all('div', class_='saml-account')
+    
+        for account_div in account_divs:
+            # Extract account number (ID)
+            account_id_div = account_div.find('div', class_='saml-account-name')
+            if account_id_div:
+                account_id = account_id_div.text.strip().split(':')[-1].strip()
+            
+                # Extract account name/description
+                account_name_div = account_div.find('div', class_='saml-account-description')
+                account_name = account_name_div.text.strip() if account_name_div else account_id
+            
+                account_map[account_id] = account_name
+    
+        return account_map

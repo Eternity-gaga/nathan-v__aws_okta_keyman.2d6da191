@@ -221,12 +221,9 @@ class Duo:
 
         params = f"sid={sid}&txid={transaction_id}"
 
-        url = f"{url}?{params}"
-
         tries = 0
         auth = None
         while auth is None and tries < 30:
-            tries += 1
             ret = self.session.post(url)
 
             if ret.status_code != 200:
