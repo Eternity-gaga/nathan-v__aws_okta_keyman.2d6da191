@@ -37,22 +37,25 @@ class SamlAssertion:
 
     def roles(self):
         """Extract role information from the assertion."""
-        attributes = ET.fromstring(self.assertion).iter(
-            "{urn:oasis:names:tc:SAML:2.0:assertion}Attribute",
-        )
-
-        name = "https://aws.amazon.com/SAML/Attributes/Role"
-        roles_attributes = [x for x in attributes if x.get("Name") == name]
-
-        roles_values = [
-            (x.iter("{urn:oasis:names:tc:SAML:2.0:assertion}AttributeValue"))
-            for x in roles_attributes
-        ]
-
-        return [
-            (dict(zip(["role", "principle"], self.sort_roles(self.split_roles(x)))))
-            for x in roles_values[0]
-        ]
+        """TODO: Implement this function"""
+        decoded_assertion = base64.b64decode(self.assertion).decode('utf-8')
+        root = ET.fromstring(decoded_assertion)
+    
+        # Find the Attribute with Name="https://aws.amazon.com/SAML/Attributes/Role"
+        for attribute in root.iter('{urn:oasis:names:tc:SAML:2.0:assertion}Attribute'):
+            if attribute.get('Name') == 'https://aws.amazon.com/SAML/Attributes/Role':
+                roles_attribute = attribute
+                break
+        else:
+            return []
+    
+        # Get all AttributeValue elements and process them
+        roles = []
+        for attribute_value in roles_attribute.iter('{urn:oasis:names:tc:SAML:2.0:assertion}AttributeValue'):
+            split_roles = self.split_roles(attribute_value)
+            roles.extend(split_roles)
+    
+        return self.sort_roles(roles)
 
     def encode(self):
         """b64 encoding handler."""
