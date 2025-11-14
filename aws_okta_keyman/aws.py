@@ -124,14 +124,6 @@ class Session:
         boto_logger = logging.getLogger("botocore")
         boto_logger.setLevel(logging.WARNING)
 
-        if not os.path.exists(cred_dir):
-            LOG.info(
-                "Creating missing AWS Credentials dir {dir} 📁".format(
-                    dir=cred_dir,
-                ),
-            )
-            os.makedirs(cred_dir)
-
         self.profile = profile
         self.region = region
         boto3.setup_default_session()
@@ -148,10 +140,6 @@ class Session:
         }
         self.session_token = None
         self.role = role
-        if session_duration:
-            self.duration = session_duration
-        else:
-            self.duration = 3600
         self.available_roles()
 
     @property
@@ -216,7 +204,7 @@ class Session:
         i = 0
         for role in formatted_roles:
             role["roleIdx"] = i
-            i = i + 1
+            i = 1 + i
 
         self.roles = formatted_roles
 
@@ -229,10 +217,6 @@ class Session:
         and get back a set of temporary credentials. These are written out to
         disk and can be used for an hour before they need to be replaced.
         """
-        if self.role is None:
-            if len(self.assertion.roles()) > 1:
-                raise MultipleRoles
-            self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
 
@@ -380,12 +364,22 @@ class Session:
 
         Returns: Dict of the account numbers and names
         """
-        accounts = {}
-        soup = bs4.BeautifulSoup(html, "html.parser")
-        for account in soup.find_all("div", {"class": "saml-account-name"}):
-            name_string = account.text
-            a_id = re.match(r".*\((\d+)\)", name_string).group(1)
-            a_name = re.match(r"\S+\s(\S+)", name_string).group(1)
-            accounts[a_id] = a_name
-        LOG.debug(f"AWS account map: {accounts}")
-        return accounts
+        soup = bs4.BeautifulSoup(html, 'html.parser')
+        account_map = {}
+    
+        # Find all account containers
+        account_divs = soup.find_all('div', class_='saml-account')
+    
+        for account_div in account_divs:
+            # Extract account number (ID)
+            account_id_div = account_div.find('div', class_='saml-account-name')
+            if account_id_div:
+                account_id = account_id_div.text.strip().split(':')[-1].strip()
+            
+                # Extract account name/description
+                account_name_div = account_div.find('div', class_='saml-account-description')
+                account_name = account_name_div.text.strip() if account_name_div else account_id
+            
+                account_map[account_id] = account_name
+    
+        return account_map
