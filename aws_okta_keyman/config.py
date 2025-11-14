@@ -503,8 +503,6 @@ class Config:
                 "the app ID blank."
             )
             print("")
-            for line in textwrap.wrap(msg):
-                print(line)
 
             accounts = []
             appid = None
