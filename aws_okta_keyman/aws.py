@@ -266,21 +266,7 @@ class Session:
 
     def _write(self):
         """Write out our secrets to the Credentials object."""
-        self.writer.add_profile(
-            name=self.profile,
-            region=self.region,
-            creds=self.creds,
-        )
-        LOG.info(
-            "Current time is {time}".format(
-                time=datetime.datetime.utcnow(),
-            ),
-        )
-        LOG.info(
-            "Session expires at {time} ⏳".format(
-                time=self.creds["Expiration"],
-            ),
-        )
+        self.writer.add_profile(self.profile, self.region, self.creds)
 
     def _print_creds(self):
         """Print out the retrieved credentials to the screen"""
