@@ -104,15 +104,6 @@ class OktaSaml(okta.Okta):
             headers=headers,
         )
 
-        if "second-factor" in resp.url:
-            try:
-                state_token = self.get_state_token_from_html(resp.text)
-                LOG.debug("Redirected; reuathing with new token")
-                raise okta.ReauthNeeded(state_token)
-            except AttributeError:
-                LOG.debug("Error finding state token in response")
-                raise okta.ReauthNeeded()
-
         try:
             resp.raise_for_status()
         except (
