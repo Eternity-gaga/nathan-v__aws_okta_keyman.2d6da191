@@ -329,17 +329,10 @@ class Okta:
 
         if self.duo_factor == "passcode" and not passcode:
             raise duo.PasscodeRequired(fid, state_token)
-
-        path = f"/authn/factors/{fid}/verify"
-        data = {
-            "fid": fid,
-            "stateToken": state_token,
-        }
         ret = self._request(path, data)
         verification = ret["_embedded"]["factor"]["_embedded"]["verification"]
 
         auth = None
-        duo_client = duo.Duo(verification, state_token, self.duo_factor)
         if self.duo_factor == "web":
             # Duo Web via local browser
             LOG.warning("Duo required; opening browser...")
@@ -350,7 +343,6 @@ class Okta:
         elif self.duo_factor == "passcode":
             # Duo auth with OTP code without a browser
             LOG.warning("Duo required; using OTP...")
-            auth = duo_client.trigger_duo(passcode=passcode)
         else:
             # Duo Auth without the browser
             LOG.warning("Duo required; check your phone... 📱")
