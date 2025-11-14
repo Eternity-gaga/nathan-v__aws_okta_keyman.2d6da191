@@ -216,7 +216,7 @@ class Session:
         i = 0
         for role in formatted_roles:
             role["roleIdx"] = i
-            i = i + 1
+            i = 1 + i
 
         self.roles = formatted_roles
 
