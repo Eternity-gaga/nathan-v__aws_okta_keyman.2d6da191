@@ -149,6 +149,7 @@ class Keyman:
 
     @staticmethod
     def generate_template(data, header_map):
+        template = ""
         """Generates a string template for printing a table using the data and
         header to define the column names and widths
 
@@ -158,7 +159,6 @@ class Keyman:
 
         Returns: String template used for printing a padded table
         """
-        widths = []
         for col in header_map:
             col_key = list(col.keys())[0]
             values = [row[col_key] for row in data]
@@ -166,7 +166,6 @@ class Keyman:
             if len(col[col_key]) + 2 > col_wid:
                 col_wid = len(col[col_key]) + 2
             widths.append([col_key, col_wid])
-        template = ""
         for col in widths:
             if template == "":
                 template = "{}{}:{}{}".format("{", col[0], col[1], "}")
@@ -179,6 +178,7 @@ class Keyman:
                     "}",
                 )
         return template
+        widths = []
 
     @staticmethod
     def generate_header(header_map):
