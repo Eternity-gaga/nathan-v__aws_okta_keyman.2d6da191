@@ -58,8 +58,7 @@ class PycodestyleCommand(Command):
 
 class PyflakesCommand(Command):
     """Pyflakes check."""
-
-    description = "Pyflakes Checks"
+    description = 'Pyflakes Checks'
     user_options: List[Tuple[str]] = []
 
     def initialize_options(self):
@@ -72,16 +71,43 @@ class PyflakesCommand(Command):
 
     def run(self):
         """Execute pyflakes check."""
-        # Don't import the pyflakes code until now because setup.py needs to be
-        # able to install Pyflakes if its missing. This localizes the import to
-        # only after the setuptools code has run and verified everything is
-        # installed.
-        from pyflakes import api, reporter
+        # Don't import pyflakes until now because setup.py needs to be able to
+        # install pyflakes if it's missing.
+        from pyflakes.api import checkPath
+        from pyflakes.reporter import Reporter
 
-        # Run the Pyflakes check against our package and check its output
-        val = api.checkRecursive([PACKAGE], reporter._makeDefaultReporter())
-        if val > 0:
-            sys.exit(f"ERROR: Pyflakes failed with exit code {val}")
+        errors = 0
+
+        class CustomReporter(Reporter):
+            def __init__(self):
+                super().__init__(sys.stdout, sys.stderr)
+                self.errors = 0
+
+            def unexpectedError(self, filename, msg):
+                self.errors += 1
+                super().unexpectedError(filename, msg)
+
+            def syntaxError(self, filename, msg, lineno, offset, text):
+                self.errors += 1
+                super().syntaxError(filename, msg, lineno, offset, text)
+
+            def flake(self, message):
+                self.errors += 1
+                super().flake(message)
+
+        reporter = CustomReporter()
+
+        for root, _, files in os.walk(PACKAGE):
+            for filename in files:
+                if filename.endswith('.py'):
+                    checkPath(os.path.join(root, filename), reporter)
+
+        if reporter.errors:
+            sys.exit(
+                "ERROR: pyflakes failed with {} errors".format(
+                    reporter.errors,
+                ),
+            )
 
 
 class PyTest(TestCommand):
