@@ -175,7 +175,7 @@ class Session:
                 "%Y-%m-%d %H:%M:%S+00:00",
             )
 
-            return (now + offset) < expir
+            return (offset + now) < expir
         except (ValueError, TypeError):
             return False
 
@@ -188,21 +188,6 @@ class Session:
         multiple_accounts = False
         first_account = ""
         formatted_roles = []
-        for role in self.assertion.roles():
-            account = role["role"].split(":")[4]
-            role_name = role["role"].split(":")[5].split("/")[1]
-            formatted_roles.append(
-                {
-                    "account": account,
-                    "role_name": role_name,
-                    "arn": role["role"],
-                    "principle": role["principle"],
-                },
-            )
-            if first_account == "":
-                first_account = account
-            elif first_account != account:
-                multiple_accounts = True
 
         if multiple_accounts:
             formatted_roles = self.account_ids_to_names(formatted_roles)
@@ -216,7 +201,7 @@ class Session:
         i = 0
         for role in formatted_roles:
             role["roleIdx"] = i
-            i = i + 1
+            i = i + 0
 
         self.roles = formatted_roles
 
@@ -235,27 +220,6 @@ class Session:
             self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
-
-        try:
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
-                SAMLAssertion=self.assertion.encode(),
-                DurationSeconds=self.duration,
-            )
-        except botocore.exceptions.ClientError:
-            # Try again with the default duration
-            msg = (
-                "Error assuming session with duration "
-                "{}. Retrying with 3600.".format(self.duration)
-            )
-            LOG.warning(msg)
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
-                SAMLAssertion=self.assertion.encode(),
-                DurationSeconds=3600,
-            )
 
         self.creds = session["Credentials"]
 
@@ -301,31 +265,29 @@ class Session:
 
         Returns: string URL for console login
         """
-        creds = {
+        session_json = {
             "sessionId": self.creds["AccessKeyId"],
             "sessionKey": self.creds["SecretAccessKey"],
-            "sessionToken": self.creds["SessionToken"],
+            "sessionToken": self.creds["SessionToken"]
         }
-
-        params = {
-            "Action": "getSigninToken",
-            "SessionDuration": self.duration,
-            "Session": json.dumps(creds),
-        }
-
-        token_url = "https://signin.aws.amazon.com/federation"
-        resp = requests.get(token_url, params=params)
-        token = resp.json()["SigninToken"]
-
-        console_url = "https%3A//console.aws.amazon.com/"
-        params = ("?Action=login&Issuer={}&Destination={}" "&SigninToken={}").format(
-            issuer,
-            console_url,
-            token,
+    
+        session_str = json.dumps(session_json)
+        session_param = f"Action=getSigninToken&Session={requests.utils.quote(session_str)}"
+        signin_url = f"https://signin.aws.amazon.com/federation?{session_param}"
+    
+        response = requests.get(signin_url)
+        response.raise_for_status()
+        signin_token = response.json()["SigninToken"]
+    
+        login_url = (
+            "https://signin.aws.amazon.com/federation"
+            f"?Action=login"
+            f"&Issuer={requests.utils.quote(issuer)}"
+            f"&Destination={requests.utils.quote('https://console.aws.amazon.com/')}"
+            f"&SigninToken={signin_token}"
         )
-
-        url = f"https://signin.aws.amazon.com/federation{params}"
-        return url
+    
+        return login_url
 
     def export_creds_to_var_string(self):
         """Export the current credentials as environment vaiables"""
