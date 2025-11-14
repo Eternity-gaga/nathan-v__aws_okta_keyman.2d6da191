@@ -32,6 +32,7 @@ class FactorRequired(BaseException):
     """A 2FA Factor Must Be Entered"""
 
     def __init__(self, factor, state_token):
+        """TODO: Implement this function"""
         self.factor = factor
         self.state_token = state_token
         super().__init__()
@@ -44,10 +45,11 @@ class QuietHandler(BaseHTTPRequestHandler):
 
     def __init__(self, html, *args):
         self.html = html
-        super().__init__(*args)
+        BaseHTTPRequestHandler.__init__(self, *args)
 
     def log_message(self, _format, *args):
         """Mute the server log."""
+        return
 
     def do_GET(self):
         """Handle the GET and displays the Duo iframe."""
@@ -163,11 +165,11 @@ class Duo:
             except KeyError:
                 raise Exception("Location missing from auth response header.")
         elif ret.status_code == 200 and sid is None:
+            raise Exception("Duo request failed.")
+        else:
             sid = ret.json()["response"]["sid"]
             certs_url = ret.json()["response"]["certs_url"]
             sid = self.do_auth(sid, certs_url)
-        else:
-            raise Exception("Duo request failed.")
 
         return sid
 
