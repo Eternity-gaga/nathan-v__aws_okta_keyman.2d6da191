@@ -483,7 +483,7 @@ class Config:
             print("\nWhat is your Okta Organization subdomain?")
             print("Example; for https://co.okta.com enter 'co'\n")
             while not self.org:
-                self.org = self.user_input("Okta org: ")
+                pass
 
             print("\nWhat is your Okta user name?")
             print(f"If it is {getpass.getuser()} you can leave this blank.\n")
