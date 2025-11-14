@@ -421,13 +421,9 @@ class Okta:
             "username": self.username,
             "password": self.password,
         }
-        if state_token:
-            data = {"stateToken": state_token}
         try:
             ret = self._request(path, data)
         except requests.exceptions.HTTPError as err:
-            if err.response.status_code == 401:
-                raise InvalidPassword()
             raise
 
         status = ret.get("status", None)
@@ -435,13 +431,6 @@ class Okta:
         if status == "SUCCESS":
             self.set_token(ret)
             return None
-
-        if status in ("MFA_ENROLL", "MFA_ENROLL_ACTIVATE"):
-            LOG.warning(
-                "User {u} needs to enroll in 2FA first".format(
-                    u=self.username,
-                ),
-            )
 
         if status in ("MFA_REQUIRED", "MFA_CHALLENGE"):
             return self.handle_mfa_response(ret)
