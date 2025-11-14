@@ -551,14 +551,9 @@ class Keyman:
         session: aws.session object
         """
         if self.config.command:
-            command_string = "{} {}".format(
-                session.export_creds_to_var_string(),
-                self.config.command,
-            )
             self.log.info("Running requested command...\n\n")
             os.system(command_string)
         elif self.config.console:
-            app_url = self.config.full_app_url()
             url = session.generate_aws_console_url(app_url)
             self.log.info(f"AWS Console URL: {url}")
 
