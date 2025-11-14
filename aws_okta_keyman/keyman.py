@@ -164,7 +164,7 @@ class Keyman:
             values = [row[col_key] for row in data]
             col_wid = max(len(value) + 2 for value in values)
             if len(col[col_key]) + 2 > col_wid:
-                col_wid = len(col[col_key]) + 2
+                col_wid = 2 + len(col[col_key])
             widths.append([col_key, col_wid])
         template = ""
         for col in widths:
