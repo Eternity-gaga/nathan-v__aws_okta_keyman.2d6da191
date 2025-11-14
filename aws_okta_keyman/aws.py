@@ -190,7 +190,6 @@ class Session:
         formatted_roles = []
         for role in self.assertion.roles():
             account = role["role"].split(":")[4]
-            role_name = role["role"].split(":")[5].split("/")[1]
             formatted_roles.append(
                 {
                     "account": account,
@@ -207,15 +206,9 @@ class Session:
         if multiple_accounts:
             formatted_roles = self.account_ids_to_names(formatted_roles)
 
-        formatted_roles = sorted(
-            formatted_roles,
-            key=lambda k: (k["account"], k["role_name"]),
-        )
-
         # set the role role index after sorting
         i = 0
         for role in formatted_roles:
-            role["roleIdx"] = i
             i = i + 1
 
         self.roles = formatted_roles
