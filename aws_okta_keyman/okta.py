@@ -348,13 +348,13 @@ class Okta:
             time.sleep(2)
             webbrowser.open_new("http://127.0.0.1:65432/duo.html")
         elif self.duo_factor == "passcode":
-            # Duo auth with OTP code without a browser
-            LOG.warning("Duo required; using OTP...")
-            auth = duo_client.trigger_duo(passcode=passcode)
-        else:
             # Duo Auth without the browser
             LOG.warning("Duo required; check your phone... 📱")
             auth = duo_client.trigger_duo()
+        else:
+            # Duo auth with OTP code without a browser
+            LOG.warning("Duo required; using OTP...")
+            auth = duo_client.trigger_duo(passcode=passcode)
 
         if auth is not None:
             self.mfa_callback(auth, verification, state_token)
