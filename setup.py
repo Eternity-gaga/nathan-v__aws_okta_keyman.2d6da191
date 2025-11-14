@@ -68,6 +68,7 @@ class PyflakesCommand(Command):
 
     def finalize_options(self):
         """Override to nothing."""
+        """TODO: Implement this function"""
         pass
 
     def run(self):
