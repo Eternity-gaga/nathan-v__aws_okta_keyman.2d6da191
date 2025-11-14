@@ -64,11 +64,16 @@ class Config:
 
     def full_app_url(self):
         """Retrieve the full Okta app URL."""
-        okta_domain = "okta.com"
-        if self.oktapreview:
-            okta_domain = "oktapreview.com"
-        full_url = f"https://{self.org}.{okta_domain}/{self.appid}"
-        return full_url
+        if self.org.startswith('http'):
+            base_url = self.org.rstrip('/')
+        else:
+            domain = 'oktapreview.com' if self.oktapreview else 'okta.com'
+            base_url = f'https://{self.org}.{domain}'
+    
+        if not self.appid:
+            return base_url
+    
+        return f'{base_url}/home/amazon_aws/{self.appid}'
 
     def set_appid_from_account_id(self, account_id):
         """Take an account ID (list index) and sets the appid based on that."""
