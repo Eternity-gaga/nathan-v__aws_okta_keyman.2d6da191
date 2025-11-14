@@ -389,7 +389,6 @@ class Keyman:
             )
             verified = False
             while not verified:
-                answer = self.user_input("Answer: ")
                 verified = self.okta_client.validate_answer(
                     err.factor["id"],
                     err.state_token,
