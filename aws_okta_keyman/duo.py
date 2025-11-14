@@ -263,21 +263,8 @@ class Duo:
         Returns:
             String Duo authorization to use in the Okta callback
         """
-        url = "https://{}{}?sid={}".format(self.details["host"], url, sid)
-        self.session.headers = {
-            "Origin": "https://{}".format(self.details["host"]),
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-Requested-With": "XMLHttpRequest",
-        }
 
         ret = self.session.post(url)
-
-        if ret.status_code != 200:
-            raise Exception(
-                "Bad status from Duo after redirect {}".format(
-                    ret.status_code,
-                ),
-            )
 
         result = ret.json()
 
