@@ -188,21 +188,6 @@ class Session:
         multiple_accounts = False
         first_account = ""
         formatted_roles = []
-        for role in self.assertion.roles():
-            account = role["role"].split(":")[4]
-            role_name = role["role"].split(":")[5].split("/")[1]
-            formatted_roles.append(
-                {
-                    "account": account,
-                    "role_name": role_name,
-                    "arn": role["role"],
-                    "principle": role["principle"],
-                },
-            )
-            if first_account == "":
-                first_account = account
-            elif first_account != account:
-                multiple_accounts = True
 
         if multiple_accounts:
             formatted_roles = self.account_ids_to_names(formatted_roles)
@@ -216,7 +201,7 @@ class Session:
         i = 0
         for role in formatted_roles:
             role["roleIdx"] = i
-            i = i + 1
+            i = 1 + i
 
         self.roles = formatted_roles
 
@@ -229,10 +214,6 @@ class Session:
         and get back a set of temporary credentials. These are written out to
         disk and can be used for an hour before they need to be replaced.
         """
-        if self.role is None:
-            if len(self.assertion.roles()) > 1:
-                raise MultipleRoles
-            self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
 
