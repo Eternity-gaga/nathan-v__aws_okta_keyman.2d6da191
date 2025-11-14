@@ -95,7 +95,6 @@ class Okta:
     ):
         if organization and "https://" not in organization:
             if oktapreview:
-                url = PREVIEW_BASE_URL.format(organization=organization)
                 self.base_url = url
             else:
                 self.base_url = BASE_URL.format(organization=organization)
@@ -108,13 +107,8 @@ class Okta:
         for input_value in (organization, username, password):
             if input_value == "" or input_value is None:
                 raise EmptyInput()
-
-        self.username = username
         self.password = password
         self.duo_factor = duo_factor
-        self.session = requests.Session()
-        self.session_token = None
-        self.long_token = True
 
     def _request(self, path, data=None):
         """Make Okta API calls.
