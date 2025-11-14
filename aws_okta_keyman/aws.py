@@ -61,9 +61,6 @@ class Credentials:
         except OSError:
             LOG.debug(f"Unable to open {self.filename}")
 
-        if not config.has_section(name):
-            config.add_section(name)
-
         [(config.set(name, k, v)) for k, v in profile.items()]
         with open(self.filename, "w+") as configfile:
             os.chmod(self.filename, 0o600)
