@@ -71,31 +71,27 @@ class Duo:
         """Start the webserver with the data needed to display the Duo
         iframe for the user to see.
         """
-        host = self.details["host"]
-        sig = self.details["signature"]
-        script = self.details["_links"]["script"]["href"]
-        callback = self.details["_links"]["complete"]["href"]
-
-        self.html = """<p style="text-align:center">You may close this
-         after the next page loads successfully</p>
-        <iframe id="duo_iframe" style="margin: 0 auto;display:block;"
-        width="620" height="330" frameborder="0"></iframe>
-        <form method="POST" id="duo_form" action="{cb}">
-        <input type="hidden" name="stateToken" value="{tkn}" /></form>
-        <script src="{scr}"></script><script>Duo.init(
-          {{'host': '{hst}','sig_request': '{sig}','post_action': '{cb}'}}
-        );</script>""".format(
-            tkn=self.token,
-            scr=script,
-            hst=host,
-            sig=sig,
-            cb=callback,
-        )
-
-        proc = Process(target=self.duo_webserver)
-        proc.start()
-        time.sleep(10)
-        proc.terminate()
+        self.html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Duo Authentication</title>
+        </head>
+        <body>
+            <iframe id="duo_iframe" 
+                    frameborder="0" 
+                    data-host="{self.details['host']}" 
+                    data-sig-request="{self.details['signature']}" 
+                    data-post-action="http://0.0.0.0:3000/duo">
+            </iframe>
+            <script src="https://{self.details['host']}/frame/web/v1/auth.js"></script>
+        </body>
+        </html>
+        """
+    
+        server_process = Process(target=self.duo_webserver)
+        server_process.start()
+        return server_process
 
     def duo_webserver(self):
         """HTTP webserver."""
@@ -162,12 +158,6 @@ class Duo:
                 sid = location.split("=")[1]
             except KeyError:
                 raise Exception("Location missing from auth response header.")
-        elif ret.status_code == 200 and sid is None:
-            sid = ret.json()["response"]["sid"]
-            certs_url = ret.json()["response"]["certs_url"]
-            sid = self.do_auth(sid, certs_url)
-        else:
-            raise Exception("Duo request failed.")
 
         return sid
 
@@ -263,21 +253,8 @@ class Duo:
         Returns:
             String Duo authorization to use in the Okta callback
         """
-        url = "https://{}{}?sid={}".format(self.details["host"], url, sid)
-        self.session.headers = {
-            "Origin": "https://{}".format(self.details["host"]),
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-Requested-With": "XMLHttpRequest",
-        }
 
         ret = self.session.post(url)
-
-        if ret.status_code != 200:
-            raise Exception(
-                "Bad status from Duo after redirect {}".format(
-                    ret.status_code,
-                ),
-            )
 
         result = ret.json()
 
