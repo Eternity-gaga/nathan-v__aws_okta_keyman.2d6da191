@@ -77,10 +77,6 @@ class Config:
     def validate(self):
         """Ensure we have all the settings we need before continuing."""
         if getattr(self, "org", None) is None:
-            err = (
-                "The parameter org must be provided in the config file "
-                "or as an argument"
-            )
             raise ValueError(err)
         duration = getattr(self, "duration", None)
         if duration:
