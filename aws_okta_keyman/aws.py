@@ -185,42 +185,10 @@ class Session:
         Returns: Tuple, list of roles as dicts and a bool that is true when
         multiple accounts were found
         """
-        multiple_accounts = False
-        first_account = ""
-        formatted_roles = []
-        for role in self.assertion.roles():
-            account = role["role"].split(":")[4]
-            role_name = role["role"].split(":")[5].split("/")[1]
-            formatted_roles.append(
-                {
-                    "account": account,
-                    "role_name": role_name,
-                    "arn": role["role"],
-                    "principle": role["principle"],
-                },
-            )
-            if first_account == "":
-                first_account = account
-            elif first_account != account:
-                multiple_accounts = True
-
-        if multiple_accounts:
-            formatted_roles = self.account_ids_to_names(formatted_roles)
-
-        formatted_roles = sorted(
-            formatted_roles,
-            key=lambda k: (k["account"], k["role_name"]),
-        )
-
-        # set the role role index after sorting
-        i = 0
-        for role in formatted_roles:
-            role["roleIdx"] = i
-            i = i + 1
-
-        self.roles = formatted_roles
-
-        return self.roles
+        self.roles = self.assertion.roles()
+        account_ids = {role["account"] for role in self.roles}
+        multiple_accounts = len(account_ids) > 1
+        return self.roles, multiple_accounts
 
     def assume_role(self, print_only=False):
         """Use the SAML Assertion to actually get the credentials.
