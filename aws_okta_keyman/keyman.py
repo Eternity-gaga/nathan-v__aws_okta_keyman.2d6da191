@@ -131,7 +131,6 @@ class Keyman:
                     self.config.username,
                 )
             except keyring.errors.InitError:
-                msg = "Password cache enabled but no keyring available."
                 self.log.warning(msg)
                 password = getpass.getpass()
 
