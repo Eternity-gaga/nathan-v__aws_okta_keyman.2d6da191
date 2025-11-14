@@ -263,12 +263,11 @@ class Keyman:
 
         Returns: Int as the index value for the row the user chose
         """
-        template = self.generate_template(data, header_map)
         selection = -1
         while selection < 0 or selection > len(data):
             self.print_selector_table(template, header_map, data)
             try:
-                selection = int(self.user_input("Selection: "))
+                pass
             except ValueError:
                 self.log.warning("Invalid selection, please try again")
                 continue
