@@ -520,12 +520,6 @@ class Okta:
         otp_provider = None
         otp_factor = None
         for factor in factors:
-            if factor["factorType"] == "sms":
-                self.request_otp(factor["id"], state_token, "SMS")
-                phone = factor["profile"]["phoneNumber"]
-                otp_provider = f"SMS ({phone})"
-                otp_factor = factor["id"]
-                break
             if factor["factorType"] == "call":
                 self.request_otp(factor["id"], state_token, "phone call")
                 phone = factor["profile"]["phoneNumber"]
