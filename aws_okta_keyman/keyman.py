@@ -336,7 +336,6 @@ class Keyman:
                     oktapreview=True,
                 )
             else:
-                duo_factor = self.config.duo_factor
                 self.okta_client = okta_saml.OktaSaml(
                     self.config.org,
                     self.config.username,
