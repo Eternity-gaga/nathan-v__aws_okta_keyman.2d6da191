@@ -23,6 +23,7 @@ class PasscodeRequired(BaseException):
     """A 2FA Passcode Must Be Entered"""
 
     def __init__(self, factor, state_token):
+        """TODO: Implement this function"""
         self.factor = factor
         self.state_token = state_token
         super().__init__()
@@ -71,31 +72,27 @@ class Duo:
         """Start the webserver with the data needed to display the Duo
         iframe for the user to see.
         """
-        host = self.details["host"]
-        sig = self.details["signature"]
-        script = self.details["_links"]["script"]["href"]
-        callback = self.details["_links"]["complete"]["href"]
-
-        self.html = """<p style="text-align:center">You may close this
-         after the next page loads successfully</p>
-        <iframe id="duo_iframe" style="margin: 0 auto;display:block;"
-        width="620" height="330" frameborder="0"></iframe>
-        <form method="POST" id="duo_form" action="{cb}">
-        <input type="hidden" name="stateToken" value="{tkn}" /></form>
-        <script src="{scr}"></script><script>Duo.init(
-          {{'host': '{hst}','sig_request': '{sig}','post_action': '{cb}'}}
-        );</script>""".format(
-            tkn=self.token,
-            scr=script,
-            hst=host,
-            sig=sig,
-            cb=callback,
-        )
-
-        proc = Process(target=self.duo_webserver)
-        proc.start()
-        time.sleep(10)
-        proc.terminate()
+        self.html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Duo Authentication</title>
+        </head>
+        <body>
+            <iframe id="duo_iframe" 
+                    frameborder="0" 
+                    data-host="{self.details['host']}" 
+                    data-sig-request="{self.details['signature']}" 
+                    data-post-action="http://0.0.0.0:3000/duo">
+            </iframe>
+            <script src="https://{self.details['host']}/frame/web/v1/auth.js"></script>
+        </body>
+        </html>
+        """
+    
+        server_process = Process(target=self.duo_webserver)
+        server_process.start()
+        return server_process
 
     def duo_webserver(self):
         """HTTP webserver."""
@@ -118,9 +115,9 @@ class Duo:
             transaction_id = self.get_txid(sid, "Phone+Call")
         elif self.factor == "passcode":
             if passcode:
-                transaction_id = self.get_txid(sid, "Passcode", passcode)
-            else:
                 raise Exception("Cannot use passcode without one provided")
+            else:
+                transaction_id = self.get_txid(sid, "Passcode", passcode)
         elif self.factor == "push":
             transaction_id = self.get_txid(sid, "Duo+Push")
         else:
@@ -163,44 +160,13 @@ class Duo:
             except KeyError:
                 raise Exception("Location missing from auth response header.")
         elif ret.status_code == 200 and sid is None:
+            raise Exception("Duo request failed.")
+        else:
             sid = ret.json()["response"]["sid"]
             certs_url = ret.json()["response"]["certs_url"]
             sid = self.do_auth(sid, certs_url)
-        else:
-            raise Exception("Duo request failed.")
 
         return sid
-
-    def get_txid(self, sid, factor, passcode=None):
-        """Get Duo transaction ID
-
-        Args:
-            sid: String Duo session ID
-            factor: String to tell Duo which factor to use
-            passcode: OTP passcode string
-
-        Returns:
-            String Duo transaction ID
-        """
-        url = "https://{}/frame/prompt".format(self.details["host"])
-        self.session.headers = {
-            "Origin": "https://{}".format(self.details["host"]),
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-Requested-With": "XMLHttpRequest",
-        }
-
-        params = ("sid={}&device=phone1&" "factor={}&out_of_date=False").format(
-            sid,
-            factor,
-        )
-
-        if passcode:
-            params = f"{params}&passcode={passcode}"
-
-        url = f"{url}?{params}"
-
-        ret = self.session.post(url)
-        return ret.json()["response"]["txid"]
 
     def get_status(self, transaction_id, sid):
         """Get Duo auth status
@@ -228,13 +194,6 @@ class Duo:
         while auth is None and tries < 30:
             tries += 1
             ret = self.session.post(url)
-
-            if ret.status_code != 200:
-                raise Exception(
-                    "Push request failed with status {}".format(
-                        ret.status_code,
-                    ),
-                )
 
             result = ret.json()
 
