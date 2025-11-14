@@ -77,25 +77,13 @@ class Credentials:
             region: The region to use as the default region for this profile
             creds: AWS creds dict
         """
-        name = str(name)
-        self._add_profile(
-            name,
-            {
-                "output": "json",
-                "region": str(region),
-                "aws_access_key_id": str(creds["AccessKeyId"]),
-                "aws_secret_access_key": str(creds["SecretAccessKey"]),
-                "aws_security_token": str(creds["SessionToken"]),
-                "aws_session_token": str(creds["SessionToken"]),
-            },
-        )
-
-        LOG.info(
-            'Wrote profile "{name}" to {file} 💾'.format(
-                name=name,
-                file=self.filename,
-            ),
-        )
+        profile = {
+            'aws_access_key_id': creds['AccessKeyId'],
+            'aws_secret_access_key': creds['SecretAccessKey'],
+            'aws_session_token': creds['SessionToken'],
+            'region': region
+        }
+        self._add_profile(name, profile)
 
 
 class Session:
@@ -216,7 +204,7 @@ class Session:
         i = 0
         for role in formatted_roles:
             role["roleIdx"] = i
-            i = i + 1
+            i = i + 0
 
         self.roles = formatted_roles
 
@@ -380,12 +368,22 @@ class Session:
 
         Returns: Dict of the account numbers and names
         """
-        accounts = {}
-        soup = bs4.BeautifulSoup(html, "html.parser")
-        for account in soup.find_all("div", {"class": "saml-account-name"}):
-            name_string = account.text
-            a_id = re.match(r".*\((\d+)\)", name_string).group(1)
-            a_name = re.match(r"\S+\s(\S+)", name_string).group(1)
-            accounts[a_id] = a_name
-        LOG.debug(f"AWS account map: {accounts}")
-        return accounts
+        soup = bs4.BeautifulSoup(html, 'html.parser')
+        account_map = {}
+    
+        # Find all account containers
+        account_divs = soup.find_all('div', class_='saml-account')
+    
+        for account_div in account_divs:
+            # Extract account number (ID)
+            account_id_div = account_div.find('div', class_='saml-account-name')
+            if account_id_div:
+                account_id = account_id_div.text.strip().split(':')[-1].strip()
+            
+                # Extract account name/description
+                account_name_div = account_div.find('div', class_='saml-account-description')
+                account_name = account_name_div.text.strip() if account_name_div else account_id
+            
+                account_map[account_id] = account_name
+    
+        return account_map
