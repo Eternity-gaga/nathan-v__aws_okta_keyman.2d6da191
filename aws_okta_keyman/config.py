@@ -57,11 +57,6 @@ class Config:
         self.account = None
         self.role = None
 
-        if len(argv) > 1:
-            if argv[1] == "config":
-                self.interactive_config()
-                sys.exit(0)
-
     def full_app_url(self):
         """Retrieve the full Okta app URL."""
         okta_domain = "okta.com"
