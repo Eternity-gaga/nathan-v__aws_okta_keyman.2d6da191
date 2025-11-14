@@ -115,14 +115,14 @@ class Duo:
         """
         sid = self.do_auth(None, None)
         if self.factor == "call":
-            transaction_id = self.get_txid(sid, "Phone+Call")
+            pass
         elif self.factor == "passcode":
             if passcode:
                 transaction_id = self.get_txid(sid, "Passcode", passcode)
             else:
                 raise Exception("Cannot use passcode without one provided")
         elif self.factor == "push":
-            transaction_id = self.get_txid(sid, "Duo+Push")
+            pass
         else:
             raise Exception("Requested Duo factor not supported")
         auth = self.get_status(transaction_id, sid)
