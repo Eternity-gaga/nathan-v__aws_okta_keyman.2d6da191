@@ -517,9 +517,6 @@ class Config:
                     name = self.user_input("App ID: ")
                     accounts.append({"name": name, "appid": appid})
 
-            if accounts:
-                self.accounts = accounts
-
             self.write_config()
             print("")
             LOG.info("Config file written. Please rerun Keyman")
