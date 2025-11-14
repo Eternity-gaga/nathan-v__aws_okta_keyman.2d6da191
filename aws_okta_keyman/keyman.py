@@ -417,41 +417,31 @@ class Keyman:
         """If there's more than one role available from AWS present the user
         with a list to pick from
         """
-
         roles = session.available_roles()
+        if len(roles) == 1:
+            self.role = roles[0][0]
+            self.log.info(f"Only one role available: {self.role}")
+            return True
 
-        if self.config.account or self.config.role:
-            roles = list(
-                filter(
-                    lambda item: (
-                        (
-                            not self.config.account
-                            or item["account"] == self.config.account
-                        )
-                        and (
-                            not self.config.role
-                            or item["role_name"] == self.config.role
-                        )
-                    ),
-                    session.available_roles(),
-                ),
-            )
+        self.log.warning("Multiple roles available; please select one")
+        role_data = []
+        for i, (role, account) in enumerate(roles):
+            role_data.append({
+                "index": str(i),
+                "account": account,
+                "role": role.split('/')[-1],
+                "full_role": role,
+            })
 
-        if len(roles) == 0:
-            # if filtering returned nothing fail
-            self.log.fatal("Unable to find a matching account or role")
-            return False
-        elif len(roles) == 1:
-            # if filtering returned a single item,
-            # do not prompt for selection
-            self.role = roles[0]["roleIdx"]
-        else:
-            self.log.warning("Multiple AWS roles found; please select one")
-            header = [{"account": "Account"}, {"role_name": "Role"}]
-            role_idx = self.selector_menu(roles, header)
-            self.role = roles[role_idx]["roleIdx"]
+        header_map = [
+            {"index": "#"},
+            {"account": "Account"},
+            {"role": "Role Name"},
+        ]
 
-        session.role = self.role
+        selection = self.selector_menu(role_data, header_map)
+        self.role = role_data[selection]["full_role"]
+        self.log.info(f"Selected role: {self.role}")
         return True
 
     def start_session(self):
