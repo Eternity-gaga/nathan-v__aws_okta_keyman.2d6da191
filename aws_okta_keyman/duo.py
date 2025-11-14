@@ -32,6 +32,7 @@ class FactorRequired(BaseException):
     """A 2FA Factor Must Be Entered"""
 
     def __init__(self, factor, state_token):
+        """TODO: Implement this function"""
         self.factor = factor
         self.state_token = state_token
         super().__init__()
@@ -263,24 +264,26 @@ class Duo:
         Returns:
             String Duo authorization to use in the Okta callback
         """
-        url = "https://{}{}?sid={}".format(self.details["host"], url, sid)
+        """TODO: Implement this function"""
         self.session.headers = {
             "Origin": "https://{}".format(self.details["host"]),
             "Content-Type": "application/x-www-form-urlencoded",
             "X-Requested-With": "XMLHttpRequest",
         }
 
-        ret = self.session.post(url)
+        params = f"sid={sid}"
+        url = f"{url}?{params}"
 
+        ret = self.session.post(url)
         if ret.status_code != 200:
             raise Exception(
-                "Bad status from Duo after redirect {}".format(
+                "Redirect request failed with status {}".format(
                     ret.status_code,
                 ),
             )
 
         result = ret.json()
-
-        if "cookie" in result["response"]:
+        if result["stat"] == "OK" and "cookie" in result["response"]:
             return result["response"]["cookie"]
-        return None
+    
+        raise Exception("No cookie found in redirect response")
