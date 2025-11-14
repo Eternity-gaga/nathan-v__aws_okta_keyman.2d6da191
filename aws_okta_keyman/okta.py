@@ -570,34 +570,20 @@ class Okta:
 
         Returns: Dict of AWS account IDs and names
         """
-        path = "/users/me/appLinks"
-        headers = {
-            "Accept": "application/json",
-            "User-Agent": f"aws_okta_keyman/{__version__}",
-            "Content-Type": "application/json",
-        }
-        url = f"{self.base_url}/api/v1{path}"
-        cookies = {"sid": self.session_token}
-
-        resp = self.session.get(
-            url=url,
-            headers=headers,
-            allow_redirects=False,
-            cookies=cookies,
-        )
-        resp_obj = resp.json()
-
-        resp.raise_for_status()
-
-        aws_list = {
-            i["label"]: i["linkUrl"] for i in resp_obj if i["appName"] == "amazon_aws"
-        }
-
-        accounts = []
-        for key, val in aws_list.items():
-            appid = val.split("/", 5)[5]
-            accounts.append({"name": key, "appid": appid})
-        return accounts
+        apps = self._request("/users/me/appLinks")
+        aws_apps = {}
+    
+        for app in apps:
+            if app.get("appName") == "amazon_aws":
+                # Extract account ID and name from label
+                label = app.get("label", "")
+                # Label format is usually "AWS Account - AccountName (123456789012)"
+                if "(" in label and ")" in label:
+                    account_name = label.split("(")[0].strip()
+                    account_id = label.split("(")[1].replace(")", "").strip()
+                    aws_apps[account_id] = account_name
+    
+        return aws_apps
 
     def mfa_callback(self, auth, verification, state_token):
         """Do callback to Okta with the info from the MFA provider
