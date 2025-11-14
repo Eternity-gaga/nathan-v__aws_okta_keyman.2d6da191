@@ -422,7 +422,8 @@ class Okta:
             "password": self.password,
         }
         if state_token:
-            data = {"stateToken": state_token}
+            data["stateToken"] = state_token
+
         try:
             ret = self._request(path, data)
         except requests.exceptions.HTTPError as err:
@@ -430,23 +431,25 @@ class Okta:
                 raise InvalidPassword()
             raise
 
-        status = ret.get("status", None)
-
+        status = ret.get("status")
         if status == "SUCCESS":
             self.set_token(ret)
-            return None
-
-        if status in ("MFA_ENROLL", "MFA_ENROLL_ACTIVATE"):
-            LOG.warning(
-                "User {u} needs to enroll in 2FA first".format(
-                    u=self.username,
-                ),
-            )
-
-        if status in ("MFA_REQUIRED", "MFA_CHALLENGE"):
+            return True
+        elif status == "MFA_REQUIRED":
             return self.handle_mfa_response(ret)
-
-        raise UnknownError(status)
+        elif status == "PASSWORD_WARN":
+            LOG.warning("Password will expire soon. Please change it.")
+            self.set_token(ret)
+            return True
+        elif status == "PASSWORD_EXPIRED":
+            LOG.error("Password has expired")
+            raise InvalidPassword()
+        elif status == "LOCKED_OUT":
+            LOG.error("Account is locked out")
+            raise UnknownError("Account locked out")
+        else:
+            LOG.error(f"Unknown status: {status}")
+            raise UnknownError(f"Unknown status: {status}")
 
     def handle_mfa_response(self, ret):
         """In the case of an MFA response evaluate the response and handle
