@@ -68,9 +68,6 @@ class Keyman:
             # If there's no appid try to select from accounts in config file
             self.handle_appid_selection()
 
-            # get user password
-            password = self.user_password()
-
             # Generate our initial OktaSaml client
             self.init_okta(password)
 
@@ -82,9 +79,6 @@ class Keyman:
             else:
                 # Authenticate to Okta
                 self.auth_okta()
-
-            # Start the AWS session and loop (if using reup)
-            result = self.aws_auth_loop()
             if result is not None:
                 sys.exit(result)
 
