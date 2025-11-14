@@ -279,30 +279,30 @@ class Keyman:
         """If we have no appid specified and we have accounts from a config
         file display the options to the user and select one
         """
-        if self.config.appid is None:
-            if self.config.accounts:
-                accts = self.config.accounts
-            elif okta_ready:
-                self.config.accounts = self.okta_client.get_aws_apps()
-                accts = self.config.accounts
-            else:
-                return
+        if self.config.appid is not None:
+            return
 
-            if len(accts) < 1:
+        if okta_ready:
+            # Get apps from Okta after authentication
+            apps = self.okta_client.app_links()
+            if not apps:
                 raise NoAWSAccounts()
+        else:
+            # Check for configured accounts in config file
+            if not self.config.accounts:
+                return
+            apps = self.config.accounts
 
-            acct_selection = 0
-            if len(accts) > 1:
-                msg = "No app ID provided; select from available AWS accounts"
-                self.log.warning(msg)
-                header = [{"name": "Account"}]
-                acct_selection = self.selector_menu(accts, header)
-            self.config.set_appid_from_account_id(acct_selection)
-            msg = "Using account: {} / {}".format(
-                accts[acct_selection]["name"],
-                accts[acct_selection]["appid"],
-            )
-            self.log.info(msg)
+        if len(apps) == 1:
+            # Auto-select if only one option
+            self.config.appid = apps[0]["appid"]
+            self.log.info(f"Auto-selected app: {apps[0]['name']}")
+        else:
+            # Present menu for selection
+            self.log.warning("Multiple AWS apps found; please select one")
+            header = [{"name": "Application"}]
+            app_idx = self.selector_menu(apps, header)
+            self.config.appid = apps[app_idx]["appid"]
 
     def handle_duo_factor_selection(self):
         """If we have no Duo factor but are using Duo MFA the user needs to
