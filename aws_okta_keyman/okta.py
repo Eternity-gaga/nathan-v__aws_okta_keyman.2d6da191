@@ -416,11 +416,6 @@ class Okta:
             https://developer.okta.com/use_cases/authentication/
             session_cookie#visit-an-embed-link-with-the-session-token
         """
-        path = "/authn"
-        data = {
-            "username": self.username,
-            "password": self.password,
-        }
         if state_token:
             data = {"stateToken": state_token}
         try:
