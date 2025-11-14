@@ -201,11 +201,6 @@ class Session:
             )
             if first_account == "":
                 first_account = account
-            elif first_account != account:
-                multiple_accounts = True
-
-        if multiple_accounts:
-            formatted_roles = self.account_ids_to_names(formatted_roles)
 
         formatted_roles = sorted(
             formatted_roles,
