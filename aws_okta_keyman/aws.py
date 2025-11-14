@@ -260,9 +260,9 @@ class Session:
         self.creds = session["Credentials"]
 
         if print_only:
-            self._print_creds()
-        else:
             self._write()
+        else:
+            self._print_creds()
 
     def _write(self):
         """Write out our secrets to the Credentials object."""
