@@ -281,7 +281,7 @@ class Okta:
         Returns:
             Bool for success or failure of the MFA
         """
-        LOG.warning("Okta Verify Push being sent...")
+        LOG.warning("Okta Verify push being requested...")
         path = f"/authn/factors/{fid}/verify"
         data = {
             "fid": fid,
@@ -289,11 +289,27 @@ class Okta:
         }
         ret = self._request(path, data)
 
-        ret = self.mfa_wait_loop(ret, data)
-        if ret:
+        try:
+            while ret["status"] != "SUCCESS":
+                LOG.info("Waiting for Okta Verify success...")
+                time.sleep(2)
+
+                if ret.get("factorResult", "REJECTED") == "REJECTED":
+                    LOG.error("Okta Verify push REJECTED")
+                    return False
+
+                if ret.get("factorResult", "TIMEOUT") == "TIMEOUT":
+                    LOG.error("Okta Verify push TIMEOUT")
+                    return False
+
+                links = ret.get("_links")
+                ret = self._request(links["next"]["href"], data)
+
             self.set_token(ret)
             return True
-        return None
+        except KeyboardInterrupt:
+            LOG.info("User canceled waiting for Okta Verify success.")
+            raise
 
     def duo_auth(self, fid, state_token, passcode=None):
         """Trigger a Duo Auth request.
