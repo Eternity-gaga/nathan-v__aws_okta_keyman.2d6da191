@@ -556,7 +556,7 @@ class Okta:
             state_token: State Token allowing us to trigger the push
             otp_type: String shown in log for OTP type
         """
-        LOG.warning(f"Okta {otp_type} being requested...")
+        LOG.warning(f"Sending {otp_type} OTP code...")
         path = f"/authn/factors/{fid}/verify"
         data = {
             "fid": fid,
