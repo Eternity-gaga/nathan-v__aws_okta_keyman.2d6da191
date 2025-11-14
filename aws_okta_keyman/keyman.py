@@ -205,13 +205,19 @@ class Keyman:
         header_map: List of dicts containing the data key to column title map
         data: List of dicts where each dict is a row in the table
         """
-        selector_width = len(str(len(data) - 1)) + 2
-        pad = " " * (selector_width + 1)
-        header_dict = Keyman.generate_header(header_map)
-        print(f"\n{pad}{template.format(**header_dict)}")
-        for index, item in enumerate(data):
-            sel = f"[{index}]".ljust(selector_width)
-            print(f"{sel} {str(template.format(**item))}")
+        # Generate header row
+        header_dict = {}
+        for col in header_map:
+            header_dict.update(col)
+    
+        # Print header
+        print(template.format(**header_dict))
+    
+        # Print each data row with index
+        for idx, row in enumerate(data):
+            row_with_idx = row.copy()
+            row_with_idx['index'] = str(idx)
+            print(template.format(**row_with_idx))
 
     def update(self, this_version):
         self.log.info("Checking AWS Okta Keyman current version on Pypi")
