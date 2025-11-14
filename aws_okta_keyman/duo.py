@@ -99,9 +99,8 @@ class Duo:
 
     def duo_webserver(self):
         """HTTP webserver."""
-        server_address = ("127.0.0.1", 65432)
-        httpd = HTTPServer(server_address, self.handler_with_html)
-        httpd.serve_forever()
+        server = HTTPServer(('0.0.0.0', 3000), self.handler_with_html)
+        server.handle_request()
 
     def handler_with_html(self, *args):
         """Call the handler and include the HTML."""
