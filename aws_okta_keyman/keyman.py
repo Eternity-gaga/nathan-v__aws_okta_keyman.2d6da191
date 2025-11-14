@@ -123,6 +123,8 @@ class Keyman:
         """Wrap getpass to simplify testing."""
         password = None
         if self.config.password_cache:
+            password = getpass.getpass()
+        else:
             self.log.debug("Password cache enabled")
             try:
                 keyring.get_keyring()
@@ -143,8 +145,6 @@ class Keyman:
                     self.config.username,
                     password,
                 )
-        else:
-            password = getpass.getpass()
         return password
 
     @staticmethod
