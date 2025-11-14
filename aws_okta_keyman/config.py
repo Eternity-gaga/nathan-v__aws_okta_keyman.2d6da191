@@ -477,52 +477,70 @@ class Config:
         """Runs an interactive configuration to make it simpler to create
         the config file. Always uses default path.
         """
-        LOG.info("Interactive setup requested")
+        print("\nAWS Okta Keyman Interactive Configuration\n")
+        print("This will create a configuration file at ~/.config/aws_okta_keyman.yml")
+        print("You can edit this file later or run this again to update it.\n")
 
-        try:
-            print("\nWhat is your Okta Organization subdomain?")
-            print("Example; for https://co.okta.com enter 'co'\n")
-            while not self.org:
-                self.org = self.user_input("Okta org: ")
-
-            print("\nWhat is your Okta user name?")
-            print(f"If it is {getpass.getuser()} you can leave this blank.\n")
-            self.username = self.user_input("Username: ")
-            if self.username == "":
-                self.username = "automatic-username"
-
-            msg = (
-                "Next we can optionally configure your AWS integrations. "
-                "This is not required as the AWS integrations can be picked "
-                "up automatically from Okta. If you would prefer to list only "
-                "specific integrations or prefer to specify the friendly "
-                "names yourself you can provide the following information. "
-                "You will be prompted to continue providing integration "
-                "details until you provide a blank response to the app ID. "
-                "If you are unsure how to answer these questions just leave "
-                "the app ID blank."
+        # Get required org name
+        while True:
+            org = self.user_input(
+                "Enter your Okta organization name (e.g., if login URL is "
+                "https://company.okta.com, enter 'company'): "
             )
-            print("")
-            for line in textwrap.wrap(msg):
-                print(line)
+            if org:
+                self.org = org
+                break
+            print("Organization name is required.")
 
-            accounts = []
-            appid = None
-            while not appid == "":
-                print("\nWhat is your AWS integration app ID?")
-                print("Example; 0oaciCSo1d8/123")
-                appid = self.user_input("App ID: ")
-                if appid:
-                    print("\nPlease provide a friendly name for this app.")
-                    name = self.user_input("App ID: ")
-                    accounts.append({"name": name, "appid": appid})
+        # Get optional username
+        username = self.user_input(
+            f"Enter your Okta username [{getpass.getuser()}]: "
+        )
+        self.username = username if username else getpass.getuser()
 
-            if accounts:
-                self.accounts = accounts
+        # Get optional appid
+        appid = self.user_input(
+            "Enter your Okta Application ID (optional, can be set later): "
+        )
+        if appid:
+            self.appid = appid
 
-            self.write_config()
-            print("")
-            LOG.info("Config file written. Please rerun Keyman")
-        except KeyboardInterrupt:
-            print("")
-            LOG.warning("User cancelled configuration; exiting")
+        # Get optional duo factor
+        duo_factor = self.user_input(
+            "Enter preferred Duo factor [web/push/call/passcode] (optional): "
+        )
+        if duo_factor.lower() in ["web", "push", "call", "passcode"]:
+            self.duo_factor = duo_factor.lower()
+
+        # Get optional region
+        region = self.user_input(
+            "Enter AWS region [us-east-1]: "
+        )
+        self.region = region if region else "us-east-1"
+
+        # Get optional duration
+        while True:
+            duration = self.user_input(
+                "Enter AWS session duration in seconds (900-43200, optional): "
+            )
+            if not duration:
+                break
+            try:
+                duration = int(duration)
+                if 900 <= duration <= 43200:
+                    self.duration = duration
+                    break
+                print("Duration must be between 900 and 43200 seconds.")
+            except ValueError:
+                print("Please enter a valid number.")
+
+        # Get password cache preference
+        cache = self.user_input(
+            "Enable password caching in OS keyring? [y/N]: "
+        )
+        self.password_cache = cache.lower() == 'y'
+
+        # Save the config
+        self.writepath = "~/.config/aws_okta_keyman.yml"
+        self.write_config()
+        print(f"\nConfiguration saved to {self.writepath}")
