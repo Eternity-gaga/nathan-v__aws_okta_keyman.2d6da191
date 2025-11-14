@@ -162,24 +162,17 @@ class Okta:
             ret: The response from Okta that we know is successful and contains
             a sessionToken
         """
-        if self.session_token:
-            # We have a session token already
-            return
-        first_name = ret["_embedded"]["user"]["profile"]["firstName"]
-        last_name = ret["_embedded"]["user"]["profile"]["lastName"]
-        LOG.info(
-            "Successfully authed {first_name} {last_name}".format(
-                first_name=first_name,
-                last_name=last_name,
-            ),
-        )
+        session_token = ret.get("sessionToken")
+        if not session_token:
+            raise UnknownError("No sessionToken in response")
 
-        LOG.debug("Long-lived token needed; requesting Okta API token")
-        resp = self._request(
-            "/sessions",
-            {"sessionToken": ret["sessionToken"]},
-        )
-        self.session_token = resp["id"]
+        path = "/sessions"
+        data = {
+            "sessionToken": session_token,
+        }
+        session = self._request(path, data)
+        self.session_token = session.get("id")
+        self.long_token = True
 
     def validate_mfa(self, fid, state_token, passcode):
         """Validate an Okta user with Passcode-based MFA.
