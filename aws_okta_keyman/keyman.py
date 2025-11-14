@@ -491,7 +491,6 @@ class Keyman:
         Credentials.
         """
         session = None
-        retries = 0
         while True:
             # If we have a session and it's valid take a nap
             if session and session.is_valid:
@@ -525,7 +524,6 @@ class Keyman:
                     return 1
                 continue  # pragma: no cover
             except okta.ReauthNeeded as err:
-                msg = "Application-level MFA present; re-authenticating Okta"
                 self.log.warning(msg)
                 self.auth_okta(state_token=err.state_token)
                 continue
