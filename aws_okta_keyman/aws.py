@@ -55,18 +55,22 @@ class Credentials:
 
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
-        config = configparser.ConfigParser(interpolation=None)
-        try:
-            config.read_file(open(self.filename))
-        except OSError:
-            LOG.debug(f"Unable to open {self.filename}")
-
+        config = configparser.ConfigParser()
+    
+        # Read existing config if file exists
+        if os.path.exists(self.filename):
+            config.read(self.filename)
+    
+        # Add or update the profile section
         if not config.has_section(name):
             config.add_section(name)
-
-        [(config.set(name, k, v)) for k, v in profile.items()]
-        with open(self.filename, "w+") as configfile:
-            os.chmod(self.filename, 0o600)
+    
+        for key, value in profile.items():
+            config.set(name, key, value)
+    
+        # Write the updated config back to file with secure permissions
+        with open(self.filename, 'w') as configfile:
+            os.chmod(self.filename, 0o600)  # Set permissions to owner RW only
             config.write(configfile)
 
     def add_profile(self, name, region, creds):
@@ -77,25 +81,13 @@ class Credentials:
             region: The region to use as the default region for this profile
             creds: AWS creds dict
         """
-        name = str(name)
-        self._add_profile(
-            name,
-            {
-                "output": "json",
-                "region": str(region),
-                "aws_access_key_id": str(creds["AccessKeyId"]),
-                "aws_secret_access_key": str(creds["SecretAccessKey"]),
-                "aws_security_token": str(creds["SessionToken"]),
-                "aws_session_token": str(creds["SessionToken"]),
-            },
-        )
-
-        LOG.info(
-            'Wrote profile "{name}" to {file} 💾'.format(
-                name=name,
-                file=self.filename,
-            ),
-        )
+        profile = {
+            'aws_access_key_id': creds['AccessKeyId'],
+            'aws_secret_access_key': creds['SecretAccessKey'],
+            'aws_session_token': creds['SessionToken'],
+            'region': region
+        }
+        self._add_profile(name, profile)
 
 
 class Session:
