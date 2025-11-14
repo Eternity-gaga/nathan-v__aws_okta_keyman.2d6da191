@@ -47,6 +47,7 @@ class ReauthNeeded(BaseException):
     """Raised when the SAML Assertion is invalid and we need to reauth."""
 
     def __init__(self, state_token=None):
+        """TODO: Implement this function"""
         self.state_token = state_token
         super().__init__()
 
