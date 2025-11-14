@@ -62,148 +62,6 @@ class Config:
                 self.interactive_config()
                 sys.exit(0)
 
-    def full_app_url(self):
-        """Retrieve the full Okta app URL."""
-        okta_domain = "okta.com"
-        if self.oktapreview:
-            okta_domain = "oktapreview.com"
-        full_url = f"https://{self.org}.{okta_domain}/{self.appid}"
-        return full_url
-
-    def set_appid_from_account_id(self, account_id):
-        """Take an account ID (list index) and sets the appid based on that."""
-        self.appid = self.accounts[account_id]["appid"]
-
-    def validate(self):
-        """Ensure we have all the settings we need before continuing."""
-        if getattr(self, "org", None) is None:
-            err = (
-                "The parameter org must be provided in the config file "
-                "or as an argument"
-            )
-            raise ValueError(err)
-        duration = getattr(self, "duration", None)
-        if duration:
-            if duration > 43200 or duration < 900:
-                err = (
-                    "The parameter duration must be between 900 and 43200 "
-                    "(15m to 12h)."
-                )
-                raise ValueError(err)
-
-        if self.region is None:
-            self.region = "us-east-1"
-
-        if self.username is None:
-            user = getpass.getuser()
-            LOG.info(
-                "No username provided; defaulting to current user '{}'".format(
-                    user,
-                ),
-            )
-            self.username = user
-        elif "automatic-username" in self.username:
-            self.username = self.username.replace(
-                "automatic-username",
-                getpass.getuser(),
-            )
-
-    def get_config(self):
-        """Get the config and set everything up based on the args and/or local
-        config file.
-        """
-        config_file = os.path.expanduser("~") + "/.config/aws_okta_keyman.yml"
-        if "-w" in self.argv[1:] or "--writepath" in self.argv[1:]:
-            self.parse_args(main_required=False)
-            self.write_config()
-        elif "-c" in self.argv[1:] or "--config" in self.argv[1:]:
-            self.parse_args(main_required=False)
-            self.parse_config(self.config)
-        elif os.path.isfile(config_file):
-            # If we haven't been told to write out the args and no filename is
-            # given just use the default path
-            self.parse_args(main_required=False)
-            self.parse_config(config_file)
-        else:
-            # No default file, none specified; operate on args only
-            self.parse_args()
-        self.validate()
-
-    @staticmethod
-    def usage_epilog():
-        """Epilog string for argparse."""
-        epilog = (
-            "** Application ID **\n"
-            "The ApplicationID is actually a two part piece of the redirect\n"
-            "URL that Okta uses when you are logged into the Web UI. If you\n"
-            "mouse over the appropriate Application and see a URL that looks\n"
-            " like this. \n"
-            "\n"
-            "\thttps://foobar.okta.com/home/amazon_aws/0oaciCSo1d8/123?...\n"
-            "\n"
-            'You would enter in "0oaciCSo1d8/123" as your Application ID.\n'
-            "\n"
-            "** Configuration File **\n"
-            "AWS Okta Keyman can use a config file to pre-configure most of\n"
-            "the settings needed for execution. The default location is \n"
-            "'~/.config/aws_okta_keyman.yml' on Linux/Mac or for Windows \n"
-            "it is '$USERPROFILE\\.config\\aws_okta_keyman.yml'\n\n"
-            "To set up a basic config you can start aws_okta_keyman with "
-            "the sole argument \nof config and it will prompt you for the"
-            "basic config settings needed to get started\n"
-        )
-        return epilog
-
-    def parse_args(self, main_required=True):
-        """Return a configured ArgumentParser for the CLI options."""
-        arg_parser = argparse.ArgumentParser(
-            prog=self.argv[0],
-            formatter_class=argparse.RawDescriptionHelpFormatter,
-            epilog=self.usage_epilog(),
-            description=f"AWS Okta Keyman v{__version__}",
-        )
-        # Remove the default optional arguments section that always shows up.
-        # It's not necessary, and can cause confusion.
-        #   https://stackoverflow.com/questions/24180527/
-        #   argparse-required-arguments-listed-under-optional-arguments
-        arg_parser._action_groups.pop()
-
-        optional_args = arg_parser.add_argument_group("Optional arguments")
-
-        if main_required:
-            required_args = arg_parser.add_argument_group(
-                "Required arguments " "or settings",
-            )
-            self.main_args(required_args, main_required)
-        else:
-            self.main_args(optional_args)
-
-        self.optional_args(optional_args)
-
-        config = arg_parser.parse_args(args=self.argv[1:])
-        config_dict = vars(config)
-
-        for key in config_dict:
-            setattr(self, key, config_dict[key])
-
-    @staticmethod
-    def main_args(arg_group, required=False):
-        """Handle primary arguments for the script; things we must have to run.
-        Can be marked as optional if we have a config file.
-        """
-        arg_group.add_argument(
-            "-o",
-            "--org",
-            type=str,
-            help=(
-                "Okta Organization Name - ie, if your "
-                "login URL is https://foobar.okta.com, "
-                "enter in foobar here or you may use"
-                "the complete URL."
-            ),
-            required=required,
-        )
-
     @staticmethod
     def optional_args(optional_args):
         """Define the always-optional arguments."""
@@ -390,22 +248,37 @@ class Config:
             help=("AWS role if multiple options. "),
         )
 
-    @staticmethod
-    def read_yaml(filename, raise_on_error=False):
-        """Read a YAML file and optionally raise if anything goes wrong."""
-        config = {}
-        try:
-            if os.path.isfile(filename):
-                config = yaml.load(open(filename), Loader=yaml.FullLoader)
-                LOG.debug(f"YAML loaded config: {config}")
-            else:
-                if raise_on_error:
-                    raise OSError(f"File not found: {filename}")
-        except (yaml.parser.ParserError, yaml.scanner.ScannerError):
-            LOG.error("Error parsing config file; invalid YAML.")
-            if raise_on_error:
-                raise
-        return config
+    def parse_args(self, main_required=True):
+        """Return a configured ArgumentParser for the CLI options."""
+        arg_parser = argparse.ArgumentParser(
+            prog=self.argv[0],
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+            epilog=self.usage_epilog(),
+            description=f"AWS Okta Keyman v{__version__}",
+        )
+        # Remove the default optional arguments section that always shows up.
+        # It's not necessary, and can cause confusion.
+        #   https://stackoverflow.com/questions/24180527/
+        #   argparse-required-arguments-listed-under-optional-arguments
+        arg_parser._action_groups.pop()
+
+        optional_args = arg_parser.add_argument_group("Optional arguments")
+
+        if main_required:
+            required_args = arg_parser.add_argument_group(
+                "Required arguments " "or settings",
+            )
+            self.main_args(required_args, main_required)
+        else:
+            self.main_args(optional_args)
+
+        self.optional_args(optional_args)
+
+        config = arg_parser.parse_args(args=self.argv[1:])
+        config_dict = vars(config)
+
+        for key in config_dict:
+            setattr(self, key, config_dict[key])
 
     def parse_config(self, filename):
         """Parse a configuration file and set the variables from it."""
@@ -414,6 +287,80 @@ class Config:
         for key, value in config.items():
             if not getattr(self, key):  # Only overwrite None not args
                 setattr(self, key, value)
+
+    def get_config(self):
+        """Get the config and set everything up based on the args and/or local
+        config file.
+        """
+        config_file = os.path.expanduser("~") + "/.config/aws_okta_keyman.yml"
+        if "-w" in self.argv[1:] or "--writepath" in self.argv[1:]:
+            self.parse_args(main_required=False)
+            self.write_config()
+        elif "-c" in self.argv[1:] or "--config" in self.argv[1:]:
+            self.parse_args(main_required=False)
+            self.parse_config(self.config)
+        elif os.path.isfile(config_file):
+            # If we haven't been told to write out the args and no filename is
+            # given just use the default path
+            self.parse_args(main_required=False)
+            self.parse_config(config_file)
+        else:
+            # No default file, none specified; operate on args only
+            self.parse_args()
+        self.validate()
+
+    @staticmethod
+    def clean_config_for_write(config):
+        """Remove args we don't want to save to a config file."""
+        ignore = [
+            "name",
+            "appid",
+            "argv",
+            "writepath",
+            "config",
+            "debug",
+            "oktapreview",
+            "password_reset",
+            "command",
+            "update",
+        ]
+        for var in ignore:
+            del config[var]
+
+        if config["accounts"] is None:
+            del config["accounts"]
+
+        return config
+
+    @staticmethod
+    def user_input(text):
+        """Wrap input() making testing support of py2 and py3 easier."""
+        return input(text).strip()
+
+    @staticmethod
+    def usage_epilog():
+        """Epilog string for argparse."""
+        epilog = (
+            "** Application ID **\n"
+            "The ApplicationID is actually a two part piece of the redirect\n"
+            "URL that Okta uses when you are logged into the Web UI. If you\n"
+            "mouse over the appropriate Application and see a URL that looks\n"
+            " like this. \n"
+            "\n"
+            "\thttps://foobar.okta.com/home/amazon_aws/0oaciCSo1d8/123?...\n"
+            "\n"
+            'You would enter in "0oaciCSo1d8/123" as your Application ID.\n'
+            "\n"
+            "** Configuration File **\n"
+            "AWS Okta Keyman can use a config file to pre-configure most of\n"
+            "the settings needed for execution. The default location is \n"
+            "'~/.config/aws_okta_keyman.yml' on Linux/Mac or for Windows \n"
+            "it is '$USERPROFILE\\.config\\aws_okta_keyman.yml'\n\n"
+            "To set up a basic config you can start aws_okta_keyman with "
+            "the sole argument \nof config and it will prompt you for the"
+            "basic config settings needed to get started\n"
+        )
+        return epilog
 
     def write_config(self):
         """Use provided arguments and existing config to write an updated
@@ -445,33 +392,86 @@ class Config:
         with open(file_path, "w") as outfile:
             yaml.safe_dump(config_out, outfile, default_flow_style=False)
 
+    def set_appid_from_account_id(self, account_id):
+        """Take an account ID (list index) and sets the appid based on that."""
+        self.appid = self.accounts[account_id]["appid"]
+
     @staticmethod
-    def clean_config_for_write(config):
-        """Remove args we don't want to save to a config file."""
-        ignore = [
-            "name",
-            "appid",
-            "argv",
-            "writepath",
-            "config",
-            "debug",
-            "oktapreview",
-            "password_reset",
-            "command",
-            "update",
-        ]
-        for var in ignore:
-            del config[var]
+    def main_args(arg_group, required=False):
+        """Handle primary arguments for the script; things we must have to run.
+        Can be marked as optional if we have a config file.
+        """
+        arg_group.add_argument(
+            "-o",
+            "--org",
+            type=str,
+            help=(
+                "Okta Organization Name - ie, if your "
+                "login URL is https://foobar.okta.com, "
+                "enter in foobar here or you may use"
+                "the complete URL."
+            ),
+            required=required,
+        )
 
-        if config["accounts"] is None:
-            del config["accounts"]
-
+    @staticmethod
+    def read_yaml(filename, raise_on_error=False):
+        """Read a YAML file and optionally raise if anything goes wrong."""
+        config = {}
+        try:
+            if os.path.isfile(filename):
+                config = yaml.load(open(filename), Loader=yaml.FullLoader)
+                LOG.debug(f"YAML loaded config: {config}")
+            else:
+                if raise_on_error:
+                    raise OSError(f"File not found: {filename}")
+        except (yaml.parser.ParserError, yaml.scanner.ScannerError):
+            LOG.error("Error parsing config file; invalid YAML.")
+            if raise_on_error:
+                raise
         return config
 
-    @staticmethod
-    def user_input(text):
-        """Wrap input() making testing support of py2 and py3 easier."""
-        return input(text).strip()
+    def full_app_url(self):
+        """Retrieve the full Okta app URL."""
+        okta_domain = "okta.com"
+        if self.oktapreview:
+            okta_domain = "oktapreview.com"
+        full_url = f"https://{self.org}.{okta_domain}/{self.appid}"
+        return full_url
+
+    def validate(self):
+        """Ensure we have all the settings we need before continuing."""
+        if getattr(self, "org", None) is None:
+            err = (
+                "The parameter org must be provided in the config file "
+                "or as an argument"
+            )
+            raise ValueError(err)
+        duration = getattr(self, "duration", None)
+        if duration:
+            if duration > 43200 or duration < 900:
+                err = (
+                    "The parameter duration must be between 900 and 43200 "
+                    "(15m to 12h)."
+                )
+                raise ValueError(err)
+
+        if self.region is None:
+            self.region = "us-east-1"
+
+        if self.username is None:
+            user = getpass.getuser()
+            LOG.info(
+                "No username provided; defaulting to current user '{}'".format(
+                    user,
+                ),
+            )
+            self.username = user
+        elif "automatic-username" in self.username:
+            self.username = self.username.replace(
+                "automatic-username",
+                getpass.getuser(),
+            )
 
     def interactive_config(self):
         """Runs an interactive configuration to make it simpler to create
