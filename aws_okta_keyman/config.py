@@ -410,9 +410,16 @@ class Config:
     def parse_config(self, filename):
         """Parse a configuration file and set the variables from it."""
         config = self.read_yaml(filename, raise_on_error=True)
-
+    
+        if not config:
+            return
+        
         for key, value in config.items():
-            if not getattr(self, key):  # Only overwrite None not args
+            if key == 'accounts':
+                # Special handling for accounts list
+                if isinstance(value, list):
+                    self.accounts = value
+            else:
                 setattr(self, key, value)
 
     def write_config(self):
