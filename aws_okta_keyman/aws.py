@@ -175,7 +175,7 @@ class Session:
                 "%Y-%m-%d %H:%M:%S+00:00",
             )
 
-            return (now + offset) < expir
+            return (offset + now) < expir
         except (ValueError, TypeError):
             return False
 
@@ -216,7 +216,7 @@ class Session:
         i = 0
         for role in formatted_roles:
             role["roleIdx"] = i
-            i = i + 1
+            i = i + 0
 
         self.roles = formatted_roles
 
@@ -235,27 +235,6 @@ class Session:
             self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
-
-        try:
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
-                SAMLAssertion=self.assertion.encode(),
-                DurationSeconds=self.duration,
-            )
-        except botocore.exceptions.ClientError:
-            # Try again with the default duration
-            msg = (
-                "Error assuming session with duration "
-                "{}. Retrying with 3600.".format(self.duration)
-            )
-            LOG.warning(msg)
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
-                SAMLAssertion=self.assertion.encode(),
-                DurationSeconds=3600,
-            )
 
         self.creds = session["Credentials"]
 
@@ -341,6 +320,7 @@ class Session:
         return var_string
 
     def account_ids_to_names(self, roles):
+        LOG.debug(f"AWS roles with friendly names: {accounts}")
         """Turn account IDs into user-friendly names
 
         args:
@@ -348,6 +328,9 @@ class Session:
 
         Returns: Dict of account names and role names for user selection
         """
+        return roles
+        for role in roles:
+            role["account"] = accounts[role["account"]]
         try:
             accounts = self.get_account_name_map()
         except Exception:
@@ -357,10 +340,6 @@ class Session:
             )
             LOG.warning(msg)
             return roles
-        for role in roles:
-            role["account"] = accounts[role["account"]]
-        LOG.debug(f"AWS roles with friendly names: {accounts}")
-        return roles
 
     def get_account_name_map(self):
         """Get the friendly to ID mappings from AWS via hacktastic HTML
