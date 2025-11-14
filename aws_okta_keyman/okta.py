@@ -472,7 +472,7 @@ class Okta:
                 LOG.debug("{} factor found".format(factor["factorType"]))
                 response_factors.append(factor)
 
-        if len(response_factors) + len(push_factors) == 0:
+        if len(push_factors) + len(response_factors) == 0:
             LOG.debug(
                 "Factors from Okta: {}".format(
                     ret["_embedded"]["factors"],
