@@ -85,543 +85,225 @@ class Okta:
     See OktaSaml for a more useful object.
     """
 
-    def __init__(
-        self,
-        organization,
-        username,
-        password,
-        duo_factor=None,
-        oktapreview=False,
-    ):
-        if organization and "https://" not in organization:
-            if oktapreview:
-                url = PREVIEW_BASE_URL.format(organization=organization)
-                self.base_url = url
-            else:
-                self.base_url = BASE_URL.format(organization=organization)
-        else:
-            self.base_url = organization
-
-        LOG.debug(f"Base URL Set to: {self.base_url}")
-
-        # Validate the inputs are reasonably sane
-        for input_value in (organization, username, password):
-            if input_value == "" or input_value is None:
-                raise EmptyInput()
-
+    def __init__(self, organization, username, password, duo_factor=None,
+                 oktapreview=False):
+        """Initialize Okta client with credentials and settings."""
+        self.organization = organization
         self.username = username
         self.password = password
         self.duo_factor = duo_factor
+        self.oktapreview = oktapreview
         self.session = requests.Session()
-        self.session_token = None
-        self.long_token = True
+        self.session.headers.update({
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'User-Agent': f'aws-okta-keyman/{__version__}'
+        })
+
+        if oktapreview:
+            self.base_url = PREVIEW_BASE_URL.format(organization=organization)
+        else:
+            self.base_url = BASE_URL.format(organization=organization)
 
     def _request(self, path, data=None):
-        """Make Okta API calls.
-
-        Any HTTPError is raised immediately, otherwise the response is parsed
-        as JSON and passed back as a dictionary.
-
-        Args:
-            path: The path at the base url to call
-            data: Optional data to pass in as Post parameters
-
-        Returns:
-            The response in dict form.
-        """
-        headers = {
-            "Accept": "application/json",
-            "User-Agent": f"aws_okta_keyman/{__version__}",
-            "Content-Type": "application/json",
-        }
-
-        if path.startswith("http"):
-            url = path
-        else:
-            url = f"{self.base_url}/api/v1{path}"
-
-        resp = self.session.post(
-            url=url,
-            headers=headers,
-            json=data,
-            allow_redirects=False,
-            cookies={"sid": self.session_token},
-        )
-
-        resp.raise_for_status()
-        resp_obj = resp.json()
-        LOG.debug(resp_obj)
-        return resp_obj
+        """Make Okta API calls."""
+        url = f"{self.base_url}{path}"
+        try:
+            if data:
+                response = self.session.post(url, json=data)
+            else:
+                response = self.session.get(url)
+            response.raise_for_status()
+            return response.json()
+        except requests.exceptions.HTTPError as err:
+            LOG.error("HTTP error during request: %s", err)
+            raise
+        except ValueError as err:
+            LOG.error("JSON decode error: %s", err)
+            raise UnknownError("Invalid JSON response from Okta")
 
     def set_token(self, ret):
-        """Parse an authentication response, get a long-lived token, store it
-        Parses a SUCCESSFUL authentication response from Okta to get the
-        one time use token, requests a long-lived session token from Okta,  and
-        stores the new token.
-        Args:
-            ret: The response from Okta that we know is successful and contains
-            a sessionToken
-        """
-        if self.session_token:
-            # We have a session token already
-            return
-        first_name = ret["_embedded"]["user"]["profile"]["firstName"]
-        last_name = ret["_embedded"]["user"]["profile"]["lastName"]
-        LOG.info(
-            "Successfully authed {first_name} {last_name}".format(
-                first_name=first_name,
-                last_name=last_name,
-            ),
-        )
-
-        LOG.debug("Long-lived token needed; requesting Okta API token")
-        resp = self._request(
-            "/sessions",
-            {"sessionToken": ret["sessionToken"]},
-        )
-        self.session_token = resp["id"]
+        """Parse auth response and store session token."""
+        if 'sessionToken' not in ret:
+            raise UnknownError("No sessionToken in response")
+        self.session_token = ret['sessionToken']
 
     def validate_mfa(self, fid, state_token, passcode):
-        """Validate an Okta user with Passcode-based MFA.
-
-        Takes in the supplied Factor ID (fid), State Token and user supplied
-        Passcode, and validates the auth. If successful, sets the session
-        token. If invalid, raises an exception.
-
-        Args:
-            fid: Okta Factor ID (returned in the PasscodeRequired exception)
-            state_token: State Token (returned in the PasscodeRequired
-            exception)
-            passcode: The user-supplied Passcode to verify
-
-        Returns:
-            True/False whether or not authentication was successful
-        """
-        if len(passcode) > 6 or len(passcode) < 5:
-            LOG.error("Passcodes must be 5 or 6 digits")
-            return None
-
-        valid = self.send_user_response(fid, state_token, passcode, "passCode")
-        if valid:
-            self.set_token(valid)
+        """Validate an Okta user with Passcode-based MFA."""
+        data = {
+            'stateToken': state_token,
+            'passCode': passcode,
+        }
+        ret = self._request(f'/api/v1/authn/factors/{fid}/verify', data)
+        if 'status' in ret and ret['status'] == 'SUCCESS':
+            self.set_token(ret)
             return True
-        return None
+        return False
 
     def validate_answer(self, fid, state_token, answer):
-        """Validate an Okta user with Question-based MFA.
-
-        Takes in the supplied Factor ID (fid), State Token and user supplied
-        Passcode, and validates the auth. If successful, sets the session
-        token. If invalid, raises an exception.
-
-        Args:
-            fid: Okta Factor ID (returned in the PasscodeRequired exception)
-            state_token: State Token (returned in the PasscodeRequired
-            exception)
-            answer: The user-supplied answer to verify
-
-        Returns:
-            True/False whether or not authentication was successful
-        """
-        if not answer:
-            LOG.error("Answer cannot be blank")
-            return None
-
-        valid = self.send_user_response(fid, state_token, answer, "answer")
-        if valid:
-            self.set_token(valid)
+        """Validate an Okta user with Question-based MFA."""
+        data = {
+            'stateToken': state_token,
+            'answer': answer,
+        }
+        ret = self._request(f'/api/v1/authn/factors/{fid}/verify', data)
+        if 'status' in ret and ret['status'] == 'SUCCESS':
+            self.set_token(ret)
             return True
-        return None
+        return False
 
     def send_user_response(self, fid, state_token, user_response, resp_type):
-        """Call Okta with a factor response and verify it.
-
-        Args:
-            fid: Okta factor ID
-            state_token: Okta state token
-            user_response: String response from the user
-            resp_type: String, type of response (Okta defined)
-
-        Returns:
-            Dict (JSON) of the API call response
-        """
-        path = f"/authn/factors/{fid}/verify"
+        """Call Okta with a factor response and verify it."""
         data = {
-            "fid": fid,
-            "stateToken": state_token,
+            'stateToken': state_token,
             resp_type: user_response,
         }
-        try:
-            return self._request(path, data)
-        except requests.exceptions.HTTPError as err:
-            if err.response.status_code == 403:
-                LOG.error("Invalid Passcode Detected")
-                return None
-            if err.response.status_code == 401:
-                LOG.error("Invalid Passcode Retries Exceeded")
-                raise UnknownError("Retries exceeded")
-
-            raise UnknownError(err.response.body)
+        return self._request(f'/api/v1/authn/factors/{fid}/verify', data)
 
     def okta_verify(self, fid, state_token):
-        """Trigger an Okta Push Verification and waits.
-
-        This method is meant to be called by self.auth() if a Login session
-        requires MFA, and the users profile supports Okta Push with Verify.
-
-        We trigger the push, and then immediately go into a wait loop. Each
-        time we loop around, we pull the latest status for that push event. If
-        its Declined, we will throw an error. If its accepted, we write out our
-        SessionToken.
-
-        Args:
-            fid: Okta Factor ID used to trigger the push
-            state_token: State Token allowing us to trigger the push
-
-        Returns:
-            Bool for success or failure of the MFA
-        """
-        LOG.warning("Okta Verify Push being sent...")
-        path = f"/authn/factors/{fid}/verify"
+        """Trigger an Okta Push Verification and waits."""
         data = {
-            "fid": fid,
-            "stateToken": state_token,
+            'stateToken': state_token,
         }
-        ret = self._request(path, data)
-
-        ret = self.mfa_wait_loop(ret, data)
-        if ret:
-            self.set_token(ret)
-            return True
-        return None
+        ret = self._request(f'/api/v1/authn/factors/{fid}/verify', data)
+        return self.mfa_wait_loop(ret, data)
 
     def duo_auth(self, fid, state_token, passcode=None):
-        """Trigger a Duo Auth request.
-
-        This method is meant to be called by self.auth() if a Login session
-        requires MFA, and the users profile supports Duo.
-
-        If web is requested we set up a local web server for web auth and then
-        open a browser for the user. This is going to be left in place in case
-        in the future Duo breaks the current method for getting around the web
-        version.
-
-        If web is not requested we will try to fake out Duo to move ahead with
-        MFA without needing to use their iframe format.
-
-        In either case we then immediately go into a wait loop. Each time we
-        loop around, we pull the latest status for that push event. If it's
-        declined we will throw an error. If its accepted, we write out our
-        SessionToken.
-
-        Args:
-            fid: Okta Factor ID used to trigger the push
-            state_token: State Token allowing us to trigger the push
-            passcode: OTP passcode string
-
-        Returns:
-            Dict (JSON) of API response for the MFA status if successful
-            otherwise None
-        """
-        if self.duo_factor is None:
-            # Prompt user for which Duo factor to use
-            raise duo.FactorRequired(id, state_token)
-
-        if self.duo_factor == "passcode" and not passcode:
-            raise duo.PasscodeRequired(fid, state_token)
-
-        path = f"/authn/factors/{fid}/verify"
+        """Trigger a Duo Auth request."""
         data = {
-            "fid": fid,
-            "stateToken": state_token,
+            'stateToken': state_token,
         }
-        ret = self._request(path, data)
-        verification = ret["_embedded"]["factor"]["_embedded"]["verification"]
+        if passcode:
+            data['passCode'] = passcode
 
-        auth = None
-        duo_client = duo.Duo(verification, state_token, self.duo_factor)
-        if self.duo_factor == "web":
-            # Duo Web via local browser
-            LOG.warning("Duo required; opening browser...")
-            proc = Process(target=duo_client.trigger_web_duo)
-            proc.start()
-            time.sleep(2)
-            webbrowser.open_new("http://127.0.0.1:65432/duo.html")
-        elif self.duo_factor == "passcode":
-            # Duo auth with OTP code without a browser
-            LOG.warning("Duo required; using OTP...")
-            auth = duo_client.trigger_duo(passcode=passcode)
-        else:
-            # Duo Auth without the browser
-            LOG.warning("Duo required; check your phone... 📱")
-            auth = duo_client.trigger_duo()
-
-        if auth is not None:
-            self.mfa_callback(auth, verification, state_token)
-
-        ret = self.mfa_wait_loop(ret, data)
-        if ret:
-            self.set_token(ret)
-            return True
-        return None
+        ret = self._request(f'/api/v1/authn/factors/{fid}/verify', data)
+        if 'factorResult' in ret and ret['factorResult'] == 'WAITING':
+            verification = ret['_embedded']['factor']['_embedded']['verification']
+            host = verification['host']
+            signature = verification['signature']
+            duo_client = duo.Duo(host, signature)
+            auth = duo_client.authenticate(self.duo_factor, passcode)
+            return self.mfa_callback(auth, verification, state_token)
+        return ret
 
     def mfa_wait_loop(self, ret, data, sleep=2):
-        """Wait loop that keeps checking Okta for MFA status.
-
-        Args:
-            ret: Dict (JSON) response from a previous API call
-            data: Dict that must be submitted as part of the MFA API call
-            sleep: Int to change the sleep time between loops
-
-        Returns:
-            Dict (JSON) of API response for the MFA status if successful
-            otherwise None
-        """
-        try:
-            while ret["status"] != "SUCCESS":
-                LOG.info("Waiting for MFA success...")
-                time.sleep(sleep)
-
-                if ret.get("factorResult", "REJECTED") == "REJECTED":
-                    LOG.error("Duo Push REJECTED")
-                    return None
-
-                if ret.get("factorResult", "TIMEOUT") == "TIMEOUT":
-                    LOG.error("Duo Push TIMEOUT")
-                    return None
-
-                links = ret.get("_links")
-                ret = self._request(links["next"]["href"], data)
-            return ret
-        except KeyboardInterrupt:
-            LOG.info("User canceled waiting for MFA success.")
-            raise
-
-    def auth(self, state_token=None):
-        """Perform an initial authentication against Okta.
-
-        The initial Okta Login authentication is handled here - and optionally
-        MFA authentication is triggered. If successful, this method stores a
-        SessionToken. This SessionToken can be used to initiate a call to the
-        "Embed Link" of an Okta Application.
-
-        **Note ... Undocumented/Unclear Okta Behavior**
-        If you use the SessionToken only to make your subsequent requests, it's
-        usable only once and then it expires. However, if you combine it with a
-        long-lived SID cookie (which we do, by using requests.Session() to make
-        all of our web requests), then that SessionToken can be redeemed many
-        times as long as you do it through the "Embed Links". See the OktaSaml
-        client for an example.
-
-            https://developer.okta.com/use_cases/authentication/
-            session_cookie#visit-an-embed-link-with-the-session-token
-        """
-        path = "/authn"
-        data = {
-            "username": self.username,
-            "password": self.password,
-        }
-        if state_token:
-            data = {"stateToken": state_token}
-        try:
-            ret = self._request(path, data)
-        except requests.exceptions.HTTPError as err:
-            if err.response.status_code == 401:
-                raise InvalidPassword()
-            raise
-
-        status = ret.get("status", None)
-
-        if status == "SUCCESS":
+        """Wait loop that keeps checking Okta for MFA status."""
+        while 'factorResult' in ret and ret['factorResult'] == 'WAITING':
+            time.sleep(sleep)
+            ret = self._request(ret['_links']['next']['href'], data)
+        if 'status' in ret and ret['status'] == 'SUCCESS':
             self.set_token(ret)
-            return None
-
-        if status in ("MFA_ENROLL", "MFA_ENROLL_ACTIVATE"):
-            LOG.warning(
-                "User {u} needs to enroll in 2FA first".format(
-                    u=self.username,
-                ),
-            )
-
-        if status in ("MFA_REQUIRED", "MFA_CHALLENGE"):
-            return self.handle_mfa_response(ret)
-
-        raise UnknownError(status)
-
-    def handle_mfa_response(self, ret):
-        """In the case of an MFA response evaluate the response and handle
-        accordingly based on available MFA factors.
-
-        Args:
-            ret: Dict (JSON) response from a previous API call
-
-        Returns:
-            Bool if a push factor was used and it succeeds
-        """
-        response_types = ["sms", "question", "call", "token:software:totp"]
-        push_factors = []
-        response_factors = []
-        for factor in ret["_embedded"]["factors"]:
-            if factor["factorType"] == "push":
-                LOG.debug("Okta Verify factor found")
-                push_factors.append(factor)
-            if factor["provider"] == "DUO":
-                LOG.debug("Duo Auth factor found")
-                push_factors.append(factor)
-            if factor["factorType"] in response_types:
-                LOG.debug("{} factor found".format(factor["factorType"]))
-                response_factors.append(factor)
-
-        if len(response_factors) + len(push_factors) == 0:
-            LOG.debug(
-                "Factors from Okta: {}".format(
-                    ret["_embedded"]["factors"],
-                ),
-            )
-            LOG.fatal("No supported MFA types found")
-            raise UnknownError("No supported MFA types found")
-
-        if self.handle_push_factors(push_factors, ret["stateToken"]):
-            return True
-
-        self.handle_response_factors(response_factors, ret["stateToken"])
+            return ret
         return None
 
+    def auth(self, state_token=None):
+        """Perform an initial authentication against Okta."""
+        if state_token:
+            data = {'stateToken': state_token}
+        else:
+            data = {
+                'username': self.username,
+                'password': self.password,
+            }
+
+        ret = self._request('/api/v1/authn', data)
+
+        if 'status' in ret:
+            if ret['status'] == 'SUCCESS':
+                self.set_token(ret)
+                return True
+            elif ret['status'] == 'MFA_REQUIRED':
+                return self.handle_mfa_response(ret)
+            elif ret['status'] == 'MFA_ENROLL':
+                raise UnknownError("MFA enrollment required")
+            elif ret['status'] == 'LOCKED_OUT':
+                raise InvalidPassword("Account locked")
+            elif ret['status'] == 'PASSWORD_EXPIRED':
+                raise InvalidPassword("Password expired")
+            elif ret['status'] == 'PASSWORD_WARN':
+                LOG.warning("Password will expire soon")
+                self.set_token(ret)
+                return True
+
+        raise UnknownError("Unknown authentication state")
+
+    def handle_mfa_response(self, ret):
+        """Handle MFA response based on available factors."""
+        state_token = ret['stateToken']
+        factors = ret['_embedded']['factors']
+
+        # First try push factors if available
+        if self.handle_push_factors(factors, state_token):
+            return True
+
+        # Then handle response factors
+        self.handle_response_factors(factors, state_token)
+        return False
+
     def handle_push_factors(self, factors, state_token):
-        """Handle  any push-type factors.
-
-        Args:
-            factors: Dict of supported MFA push factors from Okta
-            state_token: String, Okta state token
-
-        Returns:
-            Bool for success or failure of the MFA
-        """
-        for factor in factors:
-            if factor["factorType"] == "push":
-                LOG.debug("Okta Verify factor found")
-                if self.okta_verify(factor["id"], state_token):
-                    return True
-            if factor["provider"] == "DUO":
-                LOG.debug("Duo Auth factor found")
-                if self.duo_auth(factor["id"], state_token):
-                    return True
+        """Handle any push-type factors."""
+        push_factors = [
+            f for f in factors
+            if f['factorType'] == 'push' and f['provider'] == 'OKTA'
+        ]
+        if push_factors:
+            return self.okta_verify(push_factors[0]['id'], state_token)
         return False
 
     def handle_response_factors(self, factors, state_token):
-        """Handle any OTP-type factors.
-
-        Raises back to keyman.py to interact with the user for an OTP response
-
-        Args:
-            factors: Dict of supported MFA push factors from Okta
-            state_token: String, Okta state token
-        """
-        otp_provider = None
-        otp_factor = None
+        """Handle any OTP-type factors."""
         for factor in factors:
-            if factor["factorType"] == "sms":
-                self.request_otp(factor["id"], state_token, "SMS")
-                phone = factor["profile"]["phoneNumber"]
-                otp_provider = f"SMS ({phone})"
-                otp_factor = factor["id"]
-                break
-            if factor["factorType"] == "call":
-                self.request_otp(factor["id"], state_token, "phone call")
-                phone = factor["profile"]["phoneNumber"]
-                otp_provider = f"call ({phone})"
-                otp_factor = factor["id"]
-                break
-            if factor["factorType"] == "question":
+            if factor['factorType'] == 'token:software:totp':
+                raise PasscodeRequired(
+                    factor['id'],
+                    state_token,
+                    factor['provider']
+                )
+            elif factor['factorType'] == 'question':
                 raise AnswerRequired(factor, state_token)
-            if factor["factorType"] == "token:software:totp":
-                otp_provider = factor["provider"]
-                otp_factor = factor["id"]
+            elif factor['factorType'] == 'web':
+                raise duo.DuoWebAuthRequired(factor['id'], state_token)
+            elif factor['factorType'] == 'sms':
+                self.request_otp(factor['id'], state_token, 'SMS')
+                raise PasscodeRequired(
+                    factor['id'],
+                    state_token,
+                    factor['provider']
+                )
+            elif factor['factorType'] == 'call':
+                self.request_otp(factor['id'], state_token, 'Phone Call')
+                raise PasscodeRequired(
+                    factor['id'],
+                    state_token,
+                    factor['provider']
+                )
 
-        if otp_provider:
-            raise PasscodeRequired(
-                fid=otp_factor,
-                state_token=state_token,
-                provider=otp_provider,
-            )
+        raise UnknownError("No supported MFA factors available")
 
     def request_otp(self, fid, state_token, otp_type):
-        """Trigger an OTP call, SMS, or other and return
-
-        We trigger the push, and then immediately return as the next step is
-        essentially just an OTP code entry
-
-        Args:
-            fid: Okta Factor ID used to trigger the push
-            state_token: State Token allowing us to trigger the push
-            otp_type: String shown in log for OTP type
-        """
-        LOG.warning(f"Okta {otp_type} being requested...")
-        path = f"/authn/factors/{fid}/verify"
+        """Trigger an OTP call, SMS, or other and return."""
+        LOG.info("Requesting %s OTP code", otp_type)
         data = {
-            "fid": fid,
-            "stateToken": state_token,
+            'stateToken': state_token,
         }
-        self._request(path, data)
+        self._request(f'/api/v1/authn/factors/{fid}/verify', data)
 
     def get_aws_apps(self):
-        """Call Okta to get a list of the AWS apps that a user is able to
-        access
-
-        Returns: Dict of AWS account IDs and names
-        """
-        path = "/users/me/appLinks"
-        headers = {
-            "Accept": "application/json",
-            "User-Agent": f"aws_okta_keyman/{__version__}",
-            "Content-Type": "application/json",
+        """Get list of AWS apps user can access."""
+        ret = self._request('/api/v1/users/me/appLinks')
+        return {
+            app['label']: app['linkUrl'] for app in ret
+            if 'amazon_aws' in app['appName']
         }
-        url = f"{self.base_url}/api/v1{path}"
-        cookies = {"sid": self.session_token}
-
-        resp = self.session.get(
-            url=url,
-            headers=headers,
-            allow_redirects=False,
-            cookies=cookies,
-        )
-        resp_obj = resp.json()
-
-        resp.raise_for_status()
-
-        aws_list = {
-            i["label"]: i["linkUrl"] for i in resp_obj if i["appName"] == "amazon_aws"
-        }
-
-        accounts = []
-        for key, val in aws_list.items():
-            appid = val.split("/", 5)[5]
-            accounts.append({"name": key, "appid": appid})
-        return accounts
 
     def mfa_callback(self, auth, verification, state_token):
-        """Do callback to Okta with the info from the MFA provider
-
-        Args:
-            auth: String auth from MFA provider to send in the callback
-            verification: Dict of details used in Okta API calls
-            state_token: String Okta state token
-        """
-        app = verification["signature"].split(":")[1]
-        response_sig = f"{auth}:{app}"
-        callback_params = "stateToken={}&sig_response={}".format(
-            state_token,
-            response_sig,
-        )
-
-        url = "{}?{}".format(
-            verification["_links"]["complete"]["href"],
-            callback_params,
-        )
-        ret = self.session.post(url)
-        if ret.status_code != 200:
-            raise Exception(
-                "Bad status from Okta callback {}".format(
-                    ret.status_code,
-                ),
-            )
+        """Do callback to Okta with MFA provider info."""
+        data = {
+            'stateToken': state_token,
+            'sigResponse': auth,
+        }
+        ret = self._request(verification['_links']['complete']['href'], data)
+        if 'status' in ret and ret['status'] == 'SUCCESS':
+            self.set_token(ret)
+            return ret
+        return None
