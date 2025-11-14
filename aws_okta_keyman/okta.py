@@ -197,8 +197,8 @@ class Okta:
         Returns:
             True/False whether or not authentication was successful
         """
-        if len(passcode) > 6 or len(passcode) < 5:
-            LOG.error("Passcodes must be 5 or 6 digits")
+        if not passcode:
+            LOG.error("Passcode cannot be blank")
             return None
 
         valid = self.send_user_response(fid, state_token, passcode, "passCode")
