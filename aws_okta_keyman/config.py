@@ -35,24 +35,19 @@ class Config:
 
     def __init__(self, argv):
         self.argv = argv
-        self.config = None
         self.writepath = "~/.config/aws_okta_keyman.yml"
         self.org = None
         self.accounts = None
-        self.username = None
-        self.reup = None
         self.debug = None
         self.appid = None
         self.duo_factor = None
         self.name = "default"
         self.oktapreview = None
-        self.password_cache = None
         self.password_reset = None
         self.command = None
         self.screen = None
         self.region = None
         self.duration = None
-        self.console = None
         self.update = None
         self.account = None
         self.role = None
