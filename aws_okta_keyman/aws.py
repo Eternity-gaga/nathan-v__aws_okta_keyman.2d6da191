@@ -154,30 +154,113 @@ class Session:
             self.duration = 3600
         self.available_roles()
 
-    @property
-    def is_valid(self):
-        """Return True if the Session is still valid.
+    def get_account_name_map(self):
+        """Get the friendly to ID mappings from AWS via hacktastic HTML
 
-        Returns:
-            Bool
+        Returns: Dict of account numbers with names
         """
-        # Consider the tokens expired when they have 10m left
-        try:
-            msg = "Session Expiration: {}  // Now: {}".format(
-                self.creds["Expiration"],
-                datetime.datetime.utcnow(),
-            )
-            LOG.debug(msg)
-            offset = datetime.timedelta(seconds=600)
-            now = datetime.datetime.utcnow()
-            expir = datetime.datetime.strptime(
-                str(self.creds["Expiration"]),
-                "%Y-%m-%d %H:%M:%S+00:00",
-            )
+        url = "https://signin.aws.amazon.com/saml"
+        headers = {"Content-Type": "application/x-www-form-urlencoded"}
+        data = {"SAMLResponse": self.assertion.encode()}
+        resp = requests.post(url=url, headers=headers, data=data)
+        resp.raise_for_status()
+        return self.account_names_from_html(resp.text)
 
-            return (now + offset) < expir
-        except (ValueError, TypeError):
-            return False
+    def _print_creds(self):
+        """Print out the retrieved credentials to the screen"""
+        cred_str = "AWS_ACCESS_KEY_ID = {}\n".format(self.creds["AccessKeyId"])
+        cred_str = "{}AWS_SECRET_ACCESS_KEY = {}\n".format(
+            cred_str,
+            self.creds["SecretAccessKey"],
+        )
+        cred_str = "{}AWS_SESSION_TOKEN = {}".format(
+            cred_str,
+            self.creds["SessionToken"],
+        )
+        LOG.info(f"AWS Credentials: \n\n\n{cred_str}\n\n")
+
+    @staticmethod
+    def account_names_from_html(html):
+        """Parse the AWS SAML login page HTML for account numbers and names
+
+        Returns: Dict of the account numbers and names
+        """
+        accounts = {}
+        soup = bs4.BeautifulSoup(html, "html.parser")
+        for account in soup.find_all("div", {"class": "saml-account-name"}):
+            name_string = account.text
+            a_id = re.match(r".*\((\d+)\)", name_string).group(1)
+            a_name = re.match(r"\S+\s(\S+)", name_string).group(1)
+            accounts[a_id] = a_name
+        LOG.debug(f"AWS account map: {accounts}")
+        return accounts
+
+    def export_creds_to_var_string(self):
+        """Export the current credentials as environment vaiables"""
+        var_string = (
+            "export AWS_ACCESS_KEY_ID={}; "
+            "export AWS_SECRET_ACCESS_KEY={}; "
+            "export AWS_SESSION_TOKEN={};"
+        ).format(
+            self.creds["AccessKeyId"],
+            self.creds["SecretAccessKey"],
+            self.creds["SessionToken"],
+        )
+        return var_string
+
+    def account_ids_to_names(self, roles):
+        """Turn account IDs into user-friendly names
+
+        args:
+            roles: Dict of the roles from AWS to get the account names for
+
+        Returns: Dict of account names and role names for user selection
+        """
+        try:
+            accounts = self.get_account_name_map()
+        except Exception:
+            msg = (
+                "Error retrieving AWS account name/ID map. "
+                "Falling back to just account IDs"
+            )
+            LOG.warning(msg)
+            return roles
+        for role in roles:
+            role["account"] = accounts[role["account"]]
+        LOG.debug(f"AWS roles with friendly names: {accounts}")
+        return roles
+
+    def generate_aws_console_url(self, issuer):
+        """Generate a URL for logging into the AWS console with the current
+        session key
+
+        Returns: string URL for console login
+        """
+        creds = {
+            "sessionId": self.creds["AccessKeyId"],
+            "sessionKey": self.creds["SecretAccessKey"],
+            "sessionToken": self.creds["SessionToken"],
+        }
+
+        params = {
+            "Action": "getSigninToken",
+            "SessionDuration": self.duration,
+            "Session": json.dumps(creds),
+        }
+
+        token_url = "https://signin.aws.amazon.com/federation"
+        resp = requests.get(token_url, params=params)
+        token = resp.json()["SigninToken"]
+
+        console_url = "https%3A//console.aws.amazon.com/"
+        params = ("?Action=login&Issuer={}&Destination={}" "&SigninToken={}").format(
+            issuer,
+            console_url,
+            token,
+        )
+
+        url = f"https://signin.aws.amazon.com/federation{params}"
+        return url
 
     def available_roles(self):
         """Return the roles available from AWS.
@@ -236,33 +319,37 @@ class Session:
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
 
-        try:
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
-                SAMLAssertion=self.assertion.encode(),
-                DurationSeconds=self.duration,
-            )
-        except botocore.exceptions.ClientError:
-            # Try again with the default duration
-            msg = (
-                "Error assuming session with duration "
-                "{}. Retrying with 3600.".format(self.duration)
-            )
-            LOG.warning(msg)
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
-                SAMLAssertion=self.assertion.encode(),
-                DurationSeconds=3600,
-            )
-
         self.creds = session["Credentials"]
 
         if print_only:
             self._print_creds()
         else:
             self._write()
+
+    @property
+    def is_valid(self):
+        """Return True if the Session is still valid.
+
+        Returns:
+            Bool
+        """
+        # Consider the tokens expired when they have 10m left
+        try:
+            msg = "Session Expiration: {}  // Now: {}".format(
+                self.creds["Expiration"],
+                datetime.datetime.utcnow(),
+            )
+            LOG.debug(msg)
+            offset = datetime.timedelta(seconds=600)
+            now = datetime.datetime.utcnow()
+            expir = datetime.datetime.strptime(
+                str(self.creds["Expiration"]),
+                "%Y-%m-%d %H:%M:%S+00:00",
+            )
+
+            return (now + offset) < expir
+        except (ValueError, TypeError):
+            return False
 
     def _write(self):
         """Write out our secrets to the Credentials object."""
@@ -281,111 +368,3 @@ class Session:
                 time=self.creds["Expiration"],
             ),
         )
-
-    def _print_creds(self):
-        """Print out the retrieved credentials to the screen"""
-        cred_str = "AWS_ACCESS_KEY_ID = {}\n".format(self.creds["AccessKeyId"])
-        cred_str = "{}AWS_SECRET_ACCESS_KEY = {}\n".format(
-            cred_str,
-            self.creds["SecretAccessKey"],
-        )
-        cred_str = "{}AWS_SESSION_TOKEN = {}".format(
-            cred_str,
-            self.creds["SessionToken"],
-        )
-        LOG.info(f"AWS Credentials: \n\n\n{cred_str}\n\n")
-
-    def generate_aws_console_url(self, issuer):
-        """Generate a URL for logging into the AWS console with the current
-        session key
-
-        Returns: string URL for console login
-        """
-        creds = {
-            "sessionId": self.creds["AccessKeyId"],
-            "sessionKey": self.creds["SecretAccessKey"],
-            "sessionToken": self.creds["SessionToken"],
-        }
-
-        params = {
-            "Action": "getSigninToken",
-            "SessionDuration": self.duration,
-            "Session": json.dumps(creds),
-        }
-
-        token_url = "https://signin.aws.amazon.com/federation"
-        resp = requests.get(token_url, params=params)
-        token = resp.json()["SigninToken"]
-
-        console_url = "https%3A//console.aws.amazon.com/"
-        params = ("?Action=login&Issuer={}&Destination={}" "&SigninToken={}").format(
-            issuer,
-            console_url,
-            token,
-        )
-
-        url = f"https://signin.aws.amazon.com/federation{params}"
-        return url
-
-    def export_creds_to_var_string(self):
-        """Export the current credentials as environment vaiables"""
-        var_string = (
-            "export AWS_ACCESS_KEY_ID={}; "
-            "export AWS_SECRET_ACCESS_KEY={}; "
-            "export AWS_SESSION_TOKEN={};"
-        ).format(
-            self.creds["AccessKeyId"],
-            self.creds["SecretAccessKey"],
-            self.creds["SessionToken"],
-        )
-        return var_string
-
-    def account_ids_to_names(self, roles):
-        """Turn account IDs into user-friendly names
-
-        args:
-            roles: Dict of the roles from AWS to get the account names for
-
-        Returns: Dict of account names and role names for user selection
-        """
-        try:
-            accounts = self.get_account_name_map()
-        except Exception:
-            msg = (
-                "Error retrieving AWS account name/ID map. "
-                "Falling back to just account IDs"
-            )
-            LOG.warning(msg)
-            return roles
-        for role in roles:
-            role["account"] = accounts[role["account"]]
-        LOG.debug(f"AWS roles with friendly names: {accounts}")
-        return roles
-
-    def get_account_name_map(self):
-        """Get the friendly to ID mappings from AWS via hacktastic HTML
-
-        Returns: Dict of account numbers with names
-        """
-        url = "https://signin.aws.amazon.com/saml"
-        headers = {"Content-Type": "application/x-www-form-urlencoded"}
-        data = {"SAMLResponse": self.assertion.encode()}
-        resp = requests.post(url=url, headers=headers, data=data)
-        resp.raise_for_status()
-        return self.account_names_from_html(resp.text)
-
-    @staticmethod
-    def account_names_from_html(html):
-        """Parse the AWS SAML login page HTML for account numbers and names
-
-        Returns: Dict of the account numbers and names
-        """
-        accounts = {}
-        soup = bs4.BeautifulSoup(html, "html.parser")
-        for account in soup.find_all("div", {"class": "saml-account-name"}):
-            name_string = account.text
-            a_id = re.match(r".*\((\d+)\)", name_string).group(1)
-            a_name = re.match(r"\S+\s(\S+)", name_string).group(1)
-            accounts[a_id] = a_name
-        LOG.debug(f"AWS account map: {accounts}")
-        return accounts

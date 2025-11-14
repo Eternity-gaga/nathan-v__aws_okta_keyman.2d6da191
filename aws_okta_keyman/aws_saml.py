@@ -56,4 +56,5 @@ class SamlAssertion:
 
     def encode(self):
         """b64 encoding handler."""
-        return base64.b64encode(self.assertion).decode()
+        """TODO: Implement this function"""
+        return base64.b64encode(self.assertion.encode('utf-8')).decode('utf-8')
