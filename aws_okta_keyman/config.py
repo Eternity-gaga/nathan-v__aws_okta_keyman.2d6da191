@@ -156,35 +156,26 @@ class Config:
 
     def parse_args(self, main_required=True):
         """Return a configured ArgumentParser for the CLI options."""
-        arg_parser = argparse.ArgumentParser(
-            prog=self.argv[0],
-            formatter_class=argparse.RawDescriptionHelpFormatter,
+        parser = argparse.ArgumentParser(
+            description="AWS Okta Keyman - AWS API Key management via Okta",
             epilog=self.usage_epilog(),
-            description=f"AWS Okta Keyman v{__version__}",
+            formatter_class=argparse.RawDescriptionHelpFormatter,
         )
-        # Remove the default optional arguments section that always shows up.
-        # It's not necessary, and can cause confusion.
-        #   https://stackoverflow.com/questions/24180527/
-        #   argparse-required-arguments-listed-under-optional-arguments
-        arg_parser._action_groups.pop()
 
-        optional_args = arg_parser.add_argument_group("Optional arguments")
-
-        if main_required:
-            required_args = arg_parser.add_argument_group(
-                "Required arguments " "or settings",
-            )
-            self.main_args(required_args, main_required)
-        else:
-            self.main_args(optional_args)
-
+        # Split arguments into required and optional groups
+        main_args = parser.add_argument_group('required arguments')
+        self.main_args(main_args, required=main_required)
+    
+        optional_args = parser.add_argument_group('optional arguments')
         self.optional_args(optional_args)
 
-        config = arg_parser.parse_args(args=self.argv[1:])
-        config_dict = vars(config)
+        # Parse the arguments
+        args = parser.parse_args(self.argv[1:])
 
-        for key in config_dict:
-            setattr(self, key, config_dict[key])
+        # Set all the attributes from the parsed args
+        for arg, value in vars(args).items():
+            if value is not None:
+                setattr(self, arg, value)
 
     @staticmethod
     def main_args(arg_group, required=False):
