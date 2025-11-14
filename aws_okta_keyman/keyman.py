@@ -550,17 +550,11 @@ class Keyman:
         Args:
         session: aws.session object
         """
-        if self.config.command:
-            command_string = "{} {}".format(
-                session.export_creds_to_var_string(),
-                self.config.command,
-            )
-            self.log.info("Running requested command...\n\n")
-            os.system(command_string)
-        elif self.config.console:
-            app_url = self.config.full_app_url()
-            url = session.generate_aws_console_url(app_url)
-            self.log.info(f"AWS Console URL: {url}")
-
-        else:
-            self.log.info("All done! 👍")
+        role = session.available_roles()[session.role]
+        self.log.info(
+            "Successfully assumed AWS role: {} in account {}".format(
+                role["role_name"],
+                role["account"],
+            ),
+        )
+        return 0
