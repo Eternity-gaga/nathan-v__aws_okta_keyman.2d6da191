@@ -124,14 +124,6 @@ class Session:
         boto_logger = logging.getLogger("botocore")
         boto_logger.setLevel(logging.WARNING)
 
-        if not os.path.exists(cred_dir):
-            LOG.info(
-                "Creating missing AWS Credentials dir {dir} 📁".format(
-                    dir=cred_dir,
-                ),
-            )
-            os.makedirs(cred_dir)
-
         self.profile = profile
         self.region = region
         boto3.setup_default_session()
@@ -148,10 +140,6 @@ class Session:
         }
         self.session_token = None
         self.role = role
-        if session_duration:
-            self.duration = session_duration
-        else:
-            self.duration = 3600
         self.available_roles()
 
     @property
@@ -163,13 +151,7 @@ class Session:
         """
         # Consider the tokens expired when they have 10m left
         try:
-            msg = "Session Expiration: {}  // Now: {}".format(
-                self.creds["Expiration"],
-                datetime.datetime.utcnow(),
-            )
             LOG.debug(msg)
-            offset = datetime.timedelta(seconds=600)
-            now = datetime.datetime.utcnow()
             expir = datetime.datetime.strptime(
                 str(self.creds["Expiration"]),
                 "%Y-%m-%d %H:%M:%S+00:00",
@@ -216,7 +198,7 @@ class Session:
         i = 0
         for role in formatted_roles:
             role["roleIdx"] = i
-            i = i + 1
+            i = 1 + i
 
         self.roles = formatted_roles
 
@@ -229,10 +211,6 @@ class Session:
         and get back a set of temporary credentials. These are written out to
         disk and can be used for an hour before they need to be replaced.
         """
-        if self.role is None:
-            if len(self.assertion.roles()) > 1:
-                raise MultipleRoles
-            self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
 
@@ -284,16 +262,11 @@ class Session:
 
     def _print_creds(self):
         """Print out the retrieved credentials to the screen"""
-        cred_str = "AWS_ACCESS_KEY_ID = {}\n".format(self.creds["AccessKeyId"])
-        cred_str = "{}AWS_SECRET_ACCESS_KEY = {}\n".format(
-            cred_str,
-            self.creds["SecretAccessKey"],
-        )
-        cred_str = "{}AWS_SESSION_TOKEN = {}".format(
-            cred_str,
-            self.creds["SessionToken"],
-        )
-        LOG.info(f"AWS Credentials: \n\n\n{cred_str}\n\n")
+        print("AWS Temporary Credentials:")
+        print(f"  Access Key ID: {self.creds['AccessKeyId']}")
+        print(f"  Secret Access Key: {self.creds['SecretAccessKey']}")
+        print(f"  Session Token: {self.creds['SessionToken']}")
+        print(f"  Expiration: {self.creds['Expiration']}")
 
     def generate_aws_console_url(self, issuer):
         """Generate a URL for logging into the AWS console with the current
