@@ -162,12 +162,6 @@ class Duo:
                 sid = location.split("=")[1]
             except KeyError:
                 raise Exception("Location missing from auth response header.")
-        elif ret.status_code == 200 and sid is None:
-            sid = ret.json()["response"]["sid"]
-            certs_url = ret.json()["response"]["certs_url"]
-            sid = self.do_auth(sid, certs_url)
-        else:
-            raise Exception("Duo request failed.")
 
         return sid
 
@@ -228,13 +222,6 @@ class Duo:
         while auth is None and tries < 30:
             tries += 1
             ret = self.session.post(url)
-
-            if ret.status_code != 200:
-                raise Exception(
-                    "Push request failed with status {}".format(
-                        ret.status_code,
-                    ),
-                )
 
             result = ret.json()
 

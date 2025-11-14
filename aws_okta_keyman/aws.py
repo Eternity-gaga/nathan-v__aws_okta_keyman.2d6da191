@@ -51,7 +51,8 @@ class Credentials:
     """
 
     def __init__(self, filename):
-        self.filename = filename
+        """Initialize the Credentials object with the filename to use for storing AWS credentials"""
+        self.filename = os.path.expanduser(filename)
 
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
@@ -77,25 +78,13 @@ class Credentials:
             region: The region to use as the default region for this profile
             creds: AWS creds dict
         """
-        name = str(name)
-        self._add_profile(
-            name,
-            {
-                "output": "json",
-                "region": str(region),
-                "aws_access_key_id": str(creds["AccessKeyId"]),
-                "aws_secret_access_key": str(creds["SecretAccessKey"]),
-                "aws_security_token": str(creds["SessionToken"]),
-                "aws_session_token": str(creds["SessionToken"]),
-            },
-        )
-
-        LOG.info(
-            'Wrote profile "{name}" to {file} 💾'.format(
-                name=name,
-                file=self.filename,
-            ),
-        )
+        profile = {
+            'aws_access_key_id': creds['AccessKeyId'],
+            'aws_secret_access_key': creds['SecretAccessKey'],
+            'aws_session_token': creds['SessionToken'],
+            'region': region
+        }
+        self._add_profile(name, profile)
 
 
 class Session:
