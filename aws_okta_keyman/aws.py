@@ -109,50 +109,27 @@ class Session:
     objects.
     """
 
-    def __init__(
-        self,
-        assertion,
-        credential_path="~/.aws",
-        profile="default",
-        region="us-east-1",
-        role=None,
-        session_duration=None,
-    ):
-        cred_dir = os.path.expanduser(credential_path)
-        cred_file = os.path.join(cred_dir, "credentials")
-
-        boto_logger = logging.getLogger("botocore")
-        boto_logger.setLevel(logging.WARNING)
-
-        if not os.path.exists(cred_dir):
-            LOG.info(
-                "Creating missing AWS Credentials dir {dir} 📁".format(
-                    dir=cred_dir,
-                ),
-            )
-            os.makedirs(cred_dir)
-
+    def __init__(self, assertion, credential_path='~/.aws', profile='default',
+        region='us-east-1', role=None, session_duration=None):
+        """Initialize the AWS Session with SAML assertion and configuration."""
+        self.assertion = assertion
+        self.credential_path = os.path.expanduser(credential_path)
         self.profile = profile
         self.region = region
-        boto3.setup_default_session()
-        self.sts = boto3.client("sts", region_name=self.region)
-        self.assertion = SamlAssertion(assertion)
-        self.writer = Credentials(cred_file)
-
-        # Populated by self.assume_role()
-        self.creds = {
-            "AccessKeyId": None,
-            "SecretAccessKey": None,
-            "SessionToken": None,
-            "Expiration": None,
-        }
-        self.session_token = None
         self.role = role
-        if session_duration:
-            self.duration = session_duration
-        else:
-            self.duration = 3600
-        self.available_roles()
+        self.duration = session_duration if session_duration else 3600
+        self.creds = None
+        self.roles = None
+
+        # Ensure credential path exists
+        if not os.path.exists(self.credential_path):
+            os.makedirs(self.credential_path, mode=0o700)
+
+        credentials_file = os.path.join(self.credential_path, 'credentials')
+        self.writer = Credentials(credentials_file)
+
+        # Initialize STS client
+        self.sts = boto3.client('sts', region_name=self.region)
 
     @property
     def is_valid(self):
@@ -175,7 +152,7 @@ class Session:
                 "%Y-%m-%d %H:%M:%S+00:00",
             )
 
-            return (now + offset) < expir
+            return (offset + now) < expir
         except (ValueError, TypeError):
             return False
 
@@ -185,9 +162,16 @@ class Session:
         Returns: Tuple, list of roles as dicts and a bool that is true when
         multiple accounts were found
         """
-        multiple_accounts = False
-        first_account = ""
-        formatted_roles = []
+        for role in formatted_roles:
+            role["roleIdx"] = i
+            i = i + 1
+
+        formatted_roles = sorted(
+            formatted_roles,
+            key=lambda k: (k["account"], k["role_name"]),
+        )
+
+        return self.roles
         for role in self.assertion.roles():
             account = role["role"].split(":")[4]
             role_name = role["role"].split(":")[5].split("/")[1]
@@ -203,24 +187,17 @@ class Session:
                 first_account = account
             elif first_account != account:
                 multiple_accounts = True
+        multiple_accounts = False
+        formatted_roles = []
 
         if multiple_accounts:
             formatted_roles = self.account_ids_to_names(formatted_roles)
 
-        formatted_roles = sorted(
-            formatted_roles,
-            key=lambda k: (k["account"], k["role_name"]),
-        )
+        self.roles = formatted_roles
+        first_account = ""
 
         # set the role role index after sorting
         i = 0
-        for role in formatted_roles:
-            role["roleIdx"] = i
-            i = i + 1
-
-        self.roles = formatted_roles
-
-        return self.roles
 
     def assume_role(self, print_only=False):
         """Use the SAML Assertion to actually get the credentials.
@@ -348,15 +325,6 @@ class Session:
 
         Returns: Dict of account names and role names for user selection
         """
-        try:
-            accounts = self.get_account_name_map()
-        except Exception:
-            msg = (
-                "Error retrieving AWS account name/ID map. "
-                "Falling back to just account IDs"
-            )
-            LOG.warning(msg)
-            return roles
         for role in roles:
             role["account"] = accounts[role["account"]]
         LOG.debug(f"AWS roles with friendly names: {accounts}")
@@ -367,12 +335,19 @@ class Session:
 
         Returns: Dict of account numbers with names
         """
-        url = "https://signin.aws.amazon.com/saml"
-        headers = {"Content-Type": "application/x-www-form-urlencoded"}
-        data = {"SAMLResponse": self.assertion.encode()}
-        resp = requests.post(url=url, headers=headers, data=data)
-        resp.raise_for_status()
-        return self.account_names_from_html(resp.text)
+        try:
+            # Get the SAML login page HTML
+            response = requests.get(self.assertion.response_url)
+            response.raise_for_status()
+        
+            # Parse the HTML to extract account names and IDs
+            return self.account_names_from_html(response.text)
+        except requests.RequestException as e:
+            LOG.error(f"Failed to retrieve AWS account names: {str(e)}")
+            raise
+        except Exception as e:
+            LOG.error(f"Error parsing AWS account names: {str(e)}")
+            raise
 
     @staticmethod
     def account_names_from_html(html):

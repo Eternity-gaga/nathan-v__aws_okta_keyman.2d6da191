@@ -48,6 +48,8 @@ class QuietHandler(BaseHTTPRequestHandler):
 
     def log_message(self, _format, *args):
         """Mute the server log."""
+        """TODO: Implement this function"""
+        pass
 
     def do_GET(self):
         """Handle the GET and displays the Duo iframe."""
@@ -61,11 +63,19 @@ class Duo:
     """Does all the background work needed to serve the Duo iframe."""
 
     def __init__(self, details, state_token, factor=None):
+        """Initialize the Duo authentication handler
+    
+        Args:
+            details: Dictionary containing Duo authentication details
+            state_token: String state token for the authentication session
+            factor: Optional string specifying which Duo factor to use
+        """
         self.details = details
         self.token = state_token
+        self.state_token = state_token
         self.factor = factor
-        self.html = None
         self.session = requests.Session()
+        self.html = None
 
     def trigger_web_duo(self):
         """Start the webserver with the data needed to display the Duo
@@ -138,7 +148,6 @@ class Duo:
         Returns:
             String Duo session ID
         """
-        txid = self.details["signature"].split(":")[0]
         fake_path = "http://0.0.0.0:3000/duo&v=2.1"
         url = "https://{}/frame/web/v1/auth?tx={}&parent={}".format(
             self.details["host"],
@@ -159,7 +168,6 @@ class Duo:
         if ret.status_code == 302:
             try:
                 location = ret.headers["Location"]
-                sid = location.split("=")[1]
             except KeyError:
                 raise Exception("Location missing from auth response header.")
         elif ret.status_code == 200 and sid is None:
@@ -225,29 +233,6 @@ class Duo:
 
         tries = 0
         auth = None
-        while auth is None and tries < 30:
-            tries += 1
-            ret = self.session.post(url)
-
-            if ret.status_code != 200:
-                raise Exception(
-                    "Push request failed with status {}".format(
-                        ret.status_code,
-                    ),
-                )
-
-            result = ret.json()
-
-            if result["stat"] == "OK":
-                if "cookie" in result["response"]:
-                    auth = result["response"]["cookie"]
-                elif "result_url" in result["response"]:
-                    auth = self.do_redirect(
-                        result["response"]["result_url"],
-                        sid,
-                    )
-
-            time.sleep(1)
 
         if auth is None:
             raise Exception("Did not get callback information from Duo")
