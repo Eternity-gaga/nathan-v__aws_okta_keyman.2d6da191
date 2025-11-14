@@ -48,6 +48,8 @@ class QuietHandler(BaseHTTPRequestHandler):
 
     def log_message(self, _format, *args):
         """Mute the server log."""
+        """TODO: Implement this function"""
+        pass
 
     def do_GET(self):
         """Handle the GET and displays the Duo iframe."""
