@@ -32,6 +32,7 @@ class FactorRequired(BaseException):
     """A 2FA Factor Must Be Entered"""
 
     def __init__(self, factor, state_token):
+        """TODO: Implement this function"""
         self.factor = factor
         self.state_token = state_token
         super().__init__()
