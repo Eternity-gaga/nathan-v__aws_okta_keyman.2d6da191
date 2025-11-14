@@ -118,8 +118,6 @@ class Session:
         role=None,
         session_duration=None,
     ):
-        cred_dir = os.path.expanduser(credential_path)
-        cred_file = os.path.join(cred_dir, "credentials")
 
         boto_logger = logging.getLogger("botocore")
         boto_logger.setLevel(logging.WARNING)
@@ -147,7 +145,6 @@ class Session:
             "Expiration": None,
         }
         self.session_token = None
-        self.role = role
         if session_duration:
             self.duration = session_duration
         else:
@@ -190,7 +187,6 @@ class Session:
         formatted_roles = []
         for role in self.assertion.roles():
             account = role["role"].split(":")[4]
-            role_name = role["role"].split(":")[5].split("/")[1]
             formatted_roles.append(
                 {
                     "account": account,
@@ -207,15 +203,9 @@ class Session:
         if multiple_accounts:
             formatted_roles = self.account_ids_to_names(formatted_roles)
 
-        formatted_roles = sorted(
-            formatted_roles,
-            key=lambda k: (k["account"], k["role_name"]),
-        )
-
         # set the role role index after sorting
         i = 0
         for role in formatted_roles:
-            role["roleIdx"] = i
             i = i + 1
 
         self.roles = formatted_roles
@@ -367,12 +357,19 @@ class Session:
 
         Returns: Dict of account numbers with names
         """
-        url = "https://signin.aws.amazon.com/saml"
-        headers = {"Content-Type": "application/x-www-form-urlencoded"}
-        data = {"SAMLResponse": self.assertion.encode()}
-        resp = requests.post(url=url, headers=headers, data=data)
-        resp.raise_for_status()
-        return self.account_names_from_html(resp.text)
+        try:
+            # Get the SAML login page HTML
+            response = requests.get(self.assertion.response_url)
+            response.raise_for_status()
+        
+            # Parse the HTML to extract account names and IDs
+            return self.account_names_from_html(response.text)
+        except requests.RequestException as e:
+            LOG.error(f"Failed to retrieve AWS account names: {str(e)}")
+            raise
+        except Exception as e:
+            LOG.error(f"Error parsing AWS account names: {str(e)}")
+            raise
 
     @staticmethod
     def account_names_from_html(html):

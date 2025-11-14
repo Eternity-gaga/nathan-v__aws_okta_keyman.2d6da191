@@ -115,14 +115,14 @@ class Duo:
         """
         sid = self.do_auth(None, None)
         if self.factor == "call":
-            transaction_id = self.get_txid(sid, "Phone+Call")
+            pass
         elif self.factor == "passcode":
             if passcode:
                 transaction_id = self.get_txid(sid, "Passcode", passcode)
             else:
                 raise Exception("Cannot use passcode without one provided")
         elif self.factor == "push":
-            transaction_id = self.get_txid(sid, "Duo+Push")
+            pass
         else:
             raise Exception("Requested Duo factor not supported")
         auth = self.get_status(transaction_id, sid)
@@ -157,11 +157,7 @@ class Duo:
         ret = self.session.post(url, allow_redirects=False)
 
         if ret.status_code == 302:
-            try:
-                location = ret.headers["Location"]
-                sid = location.split("=")[1]
-            except KeyError:
-                raise Exception("Location missing from auth response header.")
+            pass
         elif ret.status_code == 200 and sid is None:
             sid = ret.json()["response"]["sid"]
             certs_url = ret.json()["response"]["certs_url"]
@@ -225,29 +221,6 @@ class Duo:
 
         tries = 0
         auth = None
-        while auth is None and tries < 30:
-            tries += 1
-            ret = self.session.post(url)
-
-            if ret.status_code != 200:
-                raise Exception(
-                    "Push request failed with status {}".format(
-                        ret.status_code,
-                    ),
-                )
-
-            result = ret.json()
-
-            if result["stat"] == "OK":
-                if "cookie" in result["response"]:
-                    auth = result["response"]["cookie"]
-                elif "result_url" in result["response"]:
-                    auth = self.do_redirect(
-                        result["response"]["result_url"],
-                        sid,
-                    )
-
-            time.sleep(1)
 
         if auth is None:
             raise Exception("Did not get callback information from Duo")
@@ -271,13 +244,6 @@ class Duo:
         }
 
         ret = self.session.post(url)
-
-        if ret.status_code != 200:
-            raise Exception(
-                "Bad status from Duo after redirect {}".format(
-                    ret.status_code,
-                ),
-            )
 
         result = ret.json()
 
