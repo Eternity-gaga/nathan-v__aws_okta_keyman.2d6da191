@@ -48,7 +48,6 @@ class Keyman:
         self.okta_client = None
         self.log = LOG
         self.log.info(f"{__desc__} 🔐 v{__version__}")
-        self.config = Config(argv)
         self.role = None
         try:
             self.config.get_config()
