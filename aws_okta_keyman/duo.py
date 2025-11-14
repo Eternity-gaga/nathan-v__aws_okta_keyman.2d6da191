@@ -44,10 +44,11 @@ class QuietHandler(BaseHTTPRequestHandler):
 
     def __init__(self, html, *args):
         self.html = html
-        super().__init__(*args)
+        BaseHTTPRequestHandler.__init__(self, *args)
 
     def log_message(self, _format, *args):
         """Mute the server log."""
+        return
 
     def do_GET(self):
         """Handle the GET and displays the Duo iframe."""
