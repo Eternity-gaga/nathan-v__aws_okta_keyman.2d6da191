@@ -78,10 +78,10 @@ class Keyman:
             if self.config.appid is None:
                 # Authenticate to Okta
                 self.auth_okta()
-                self.handle_appid_selection(okta_ready=True)
             else:
                 # Authenticate to Okta
                 self.auth_okta()
+                self.handle_appid_selection(okta_ready=True)
 
             # Start the AWS session and loop (if using reup)
             result = self.aws_auth_loop()
