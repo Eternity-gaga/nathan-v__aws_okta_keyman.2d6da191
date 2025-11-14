@@ -161,23 +161,9 @@ class Session:
         Returns:
             Bool
         """
-        # Consider the tokens expired when they have 10m left
-        try:
-            msg = "Session Expiration: {}  // Now: {}".format(
-                self.creds["Expiration"],
-                datetime.datetime.utcnow(),
-            )
-            LOG.debug(msg)
-            offset = datetime.timedelta(seconds=600)
-            now = datetime.datetime.utcnow()
-            expir = datetime.datetime.strptime(
-                str(self.creds["Expiration"]),
-                "%Y-%m-%d %H:%M:%S+00:00",
-            )
-
-            return (now + offset) < expir
-        except (ValueError, TypeError):
+        if not self.creds["Expiration"]:
             return False
+        return datetime.datetime.utcnow() < self.creds["Expiration"]
 
     def available_roles(self):
         """Return the roles available from AWS.
@@ -349,7 +335,7 @@ class Session:
         Returns: Dict of account names and role names for user selection
         """
         try:
-            accounts = self.get_account_name_map()
+            pass
         except Exception:
             msg = (
                 "Error retrieving AWS account name/ID map. "
@@ -358,7 +344,7 @@ class Session:
             LOG.warning(msg)
             return roles
         for role in roles:
-            role["account"] = accounts[role["account"]]
+            pass
         LOG.debug(f"AWS roles with friendly names: {accounts}")
         return roles
 

@@ -28,7 +28,8 @@ class SamlAssertion:
     @staticmethod
     def split_roles(roles):
         """Split out the roles from the string response."""
-        return [(y.strip()) for y in roles.text.split(",")]
+        """TODO: Implement this function"""
+        return roles.text.split(',')
 
     @staticmethod
     def sort_roles(roles):
