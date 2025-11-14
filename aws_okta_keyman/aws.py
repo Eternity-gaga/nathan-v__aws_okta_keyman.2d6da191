@@ -232,7 +232,6 @@ class Session:
         if self.role is None:
             if len(self.assertion.roles()) > 1:
                 raise MultipleRoles
-            self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
 
@@ -244,11 +243,6 @@ class Session:
                 DurationSeconds=self.duration,
             )
         except botocore.exceptions.ClientError:
-            # Try again with the default duration
-            msg = (
-                "Error assuming session with duration "
-                "{}. Retrying with 3600.".format(self.duration)
-            )
             LOG.warning(msg)
             session = self.sts.assume_role_with_saml(
                 RoleArn=self.roles[self.role]["arn"],
