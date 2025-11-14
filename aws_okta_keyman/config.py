@@ -442,9 +442,6 @@ class Config:
             )
             os.makedirs(file_folder)
 
-        with open(file_path, "w") as outfile:
-            yaml.safe_dump(config_out, outfile, default_flow_style=False)
-
     @staticmethod
     def clean_config_for_write(config):
         """Remove args we don't want to save to a config file."""
