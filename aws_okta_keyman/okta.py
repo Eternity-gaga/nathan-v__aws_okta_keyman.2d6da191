@@ -85,36 +85,29 @@ class Okta:
     See OktaSaml for a more useful object.
     """
 
-    def __init__(
-        self,
-        organization,
-        username,
-        password,
-        duo_factor=None,
-        oktapreview=False,
-    ):
-        if organization and "https://" not in organization:
-            if oktapreview:
-                url = PREVIEW_BASE_URL.format(organization=organization)
-                self.base_url = url
-            else:
-                self.base_url = BASE_URL.format(organization=organization)
-        else:
-            self.base_url = organization
-
-        LOG.debug(f"Base URL Set to: {self.base_url}")
-
-        # Validate the inputs are reasonably sane
-        for input_value in (organization, username, password):
-            if input_value == "" or input_value is None:
-                raise EmptyInput()
-
+    def __init__(self, organization, username, password, duo_factor=None,
+        oktapreview=False):
+        """Initialize the Okta client with credentials and configuration.
+    
+        Args:
+            organization: String, the Okta organization name
+            username: String, the Okta username
+            password: String, the Okta password
+            duo_factor: Optional string, the Duo factor to use (e.g. "push", "passcode")
+            oktapreview: Boolean, whether to use the preview environment
+        """
+        self.organization = organization
         self.username = username
         self.password = password
         self.duo_factor = duo_factor
-        self.session = requests.Session()
         self.session_token = None
-        self.long_token = True
+    
+        if oktapreview:
+            self.base_url = PREVIEW_BASE_URL.format(organization=organization)
+        else:
+            self.base_url = BASE_URL.format(organization=organization)
+        
+        self.session = requests.Session()
 
     def _request(self, path, data=None):
         """Make Okta API calls.
