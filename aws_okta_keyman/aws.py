@@ -51,7 +51,8 @@ class Credentials:
     """
 
     def __init__(self, filename):
-        self.filename = filename
+        """Initialize the Credentials object with the filename to use for storing AWS credentials"""
+        self.filename = os.path.expanduser(filename)
 
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
@@ -118,8 +119,6 @@ class Session:
         role=None,
         session_duration=None,
     ):
-        cred_dir = os.path.expanduser(credential_path)
-        cred_file = os.path.join(cred_dir, "credentials")
 
         boto_logger = logging.getLogger("botocore")
         boto_logger.setLevel(logging.WARNING)
@@ -147,7 +146,6 @@ class Session:
             "Expiration": None,
         }
         self.session_token = None
-        self.role = role
         if session_duration:
             self.duration = session_duration
         else:
@@ -175,7 +173,7 @@ class Session:
                 "%Y-%m-%d %H:%M:%S+00:00",
             )
 
-            return (now + offset) < expir
+            return (now - offset) < expir
         except (ValueError, TypeError):
             return False
 
@@ -188,21 +186,6 @@ class Session:
         multiple_accounts = False
         first_account = ""
         formatted_roles = []
-        for role in self.assertion.roles():
-            account = role["role"].split(":")[4]
-            role_name = role["role"].split(":")[5].split("/")[1]
-            formatted_roles.append(
-                {
-                    "account": account,
-                    "role_name": role_name,
-                    "arn": role["role"],
-                    "principle": role["principle"],
-                },
-            )
-            if first_account == "":
-                first_account = account
-            elif first_account != account:
-                multiple_accounts = True
 
         if multiple_accounts:
             formatted_roles = self.account_ids_to_names(formatted_roles)
@@ -216,7 +199,7 @@ class Session:
         i = 0
         for role in formatted_roles:
             role["roleIdx"] = i
-            i = i + 1
+            i = 1 + i
 
         self.roles = formatted_roles
 
@@ -229,10 +212,6 @@ class Session:
         and get back a set of temporary credentials. These are written out to
         disk and can be used for an hour before they need to be replaced.
         """
-        if self.role is None:
-            if len(self.assertion.roles()) > 1:
-                raise MultipleRoles
-            self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
 
@@ -284,16 +263,11 @@ class Session:
 
     def _print_creds(self):
         """Print out the retrieved credentials to the screen"""
-        cred_str = "AWS_ACCESS_KEY_ID = {}\n".format(self.creds["AccessKeyId"])
-        cred_str = "{}AWS_SECRET_ACCESS_KEY = {}\n".format(
-            cred_str,
-            self.creds["SecretAccessKey"],
-        )
-        cred_str = "{}AWS_SESSION_TOKEN = {}".format(
-            cred_str,
-            self.creds["SessionToken"],
-        )
-        LOG.info(f"AWS Credentials: \n\n\n{cred_str}\n\n")
+        print("AWS Temporary Credentials:")
+        print(f"  Access Key ID: {self.creds['AccessKeyId']}")
+        print(f"  Secret Access Key: {self.creds['SecretAccessKey']}")
+        print(f"  Session Token: {self.creds['SessionToken']}")
+        print(f"  Expiration: {self.creds['Expiration']}")
 
     def generate_aws_console_url(self, issuer):
         """Generate a URL for logging into the AWS console with the current
