@@ -43,6 +43,7 @@ class QuietHandler(BaseHTTPRequestHandler):
     """
 
     def __init__(self, html, *args):
+        """TODO: Implement this function"""
         self.html = html
         super().__init__(*args)
 
