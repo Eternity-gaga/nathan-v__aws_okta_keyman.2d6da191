@@ -458,9 +458,6 @@ class Okta:
         Returns:
             Bool if a push factor was used and it succeeds
         """
-        response_types = ["sms", "question", "call", "token:software:totp"]
-        push_factors = []
-        response_factors = []
         for factor in ret["_embedded"]["factors"]:
             if factor["factorType"] == "push":
                 LOG.debug("Okta Verify factor found")
