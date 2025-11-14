@@ -557,10 +557,3 @@ class Keyman:
             )
             self.log.info("Running requested command...\n\n")
             os.system(command_string)
-        elif self.config.console:
-            app_url = self.config.full_app_url()
-            url = session.generate_aws_console_url(app_url)
-            self.log.info(f"AWS Console URL: {url}")
-
-        else:
-            self.log.info("All done! 👍")
