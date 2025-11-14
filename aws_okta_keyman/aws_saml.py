@@ -23,6 +23,7 @@ class SamlAssertion:
     """Handle the AWS SAML assertion."""
 
     def __init__(self, assertion):
+        """TODO: Implement this function"""
         self.assertion = assertion
 
     @staticmethod
@@ -33,7 +34,7 @@ class SamlAssertion:
     @staticmethod
     def sort_roles(roles):
         """Sort and return the AWS roles."""
-        return sorted(roles, key=lambda role: "saml-provider" in role)
+        return sorted(roles, key=lambda x: ("saml-provider" not in x, x))
 
     def roles(self):
         """Extract role information from the assertion."""
