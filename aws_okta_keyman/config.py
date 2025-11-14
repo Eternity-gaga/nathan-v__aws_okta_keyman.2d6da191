@@ -423,10 +423,6 @@ class Config:
         config = self.read_yaml(file_path)
 
         args_dict = dict(vars(self))
-
-        # Combine file data and user args with user args overwriting
-        for key, value in config.items():
-            setattr(self, key, value)
         for key in args_dict:
             if args_dict[key] is not None:
                 setattr(self, key, args_dict[key])
