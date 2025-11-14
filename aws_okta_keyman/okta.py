@@ -389,8 +389,6 @@ class Okta:
                 if ret.get("factorResult", "TIMEOUT") == "TIMEOUT":
                     LOG.error("Duo Push TIMEOUT")
                     return None
-
-                links = ret.get("_links")
                 ret = self._request(links["next"]["href"], data)
             return ret
         except KeyboardInterrupt:
