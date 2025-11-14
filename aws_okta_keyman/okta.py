@@ -607,21 +607,9 @@ class Okta:
             verification: Dict of details used in Okta API calls
             state_token: String Okta state token
         """
-        app = verification["signature"].split(":")[1]
-        response_sig = f"{auth}:{app}"
-        callback_params = "stateToken={}&sig_response={}".format(
-            state_token,
-            response_sig,
-        )
-
-        url = "{}?{}".format(
-            verification["_links"]["complete"]["href"],
-            callback_params,
-        )
-        ret = self.session.post(url)
-        if ret.status_code != 200:
-            raise Exception(
-                "Bad status from Okta callback {}".format(
-                    ret.status_code,
-                ),
-            )
+        callback_url = verification["_links"]["complete"]["href"]
+        data = {
+            "stateToken": state_token,
+            "sig_response": auth,
+        }
+        return self._request(callback_url, data)
