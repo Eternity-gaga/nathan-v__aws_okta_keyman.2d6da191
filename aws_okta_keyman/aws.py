@@ -51,23 +51,23 @@ class Credentials:
     """
 
     def __init__(self, filename):
-        self.filename = filename
+        """Initialize the Credentials object with the given filename."""
+        self.filename = os.path.expanduser(filename)
+        self.config = configparser.ConfigParser()
+
+        if os.path.exists(self.filename):
+            self.config.read(self.filename)
 
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
-        config = configparser.ConfigParser(interpolation=None)
-        try:
-            config.read_file(open(self.filename))
-        except OSError:
-            LOG.debug(f"Unable to open {self.filename}")
+        if name not in self.config.sections():
+            self.config.add_section(name)
 
-        if not config.has_section(name):
-            config.add_section(name)
+        for key, value in profile.items():
+            self.config.set(name, key, value)
 
-        [(config.set(name, k, v)) for k, v in profile.items()]
-        with open(self.filename, "w+") as configfile:
-            os.chmod(self.filename, 0o600)
-            config.write(configfile)
+        with open(self.filename, 'w') as configfile:
+            self.config.write(configfile)
 
     def add_profile(self, name, region, creds):
         """Write out a set of AWS Credentials to disk.
@@ -77,25 +77,14 @@ class Credentials:
             region: The region to use as the default region for this profile
             creds: AWS creds dict
         """
-        name = str(name)
-        self._add_profile(
-            name,
-            {
-                "output": "json",
-                "region": str(region),
-                "aws_access_key_id": str(creds["AccessKeyId"]),
-                "aws_secret_access_key": str(creds["SecretAccessKey"]),
-                "aws_security_token": str(creds["SessionToken"]),
-                "aws_session_token": str(creds["SessionToken"]),
-            },
-        )
-
-        LOG.info(
-            'Wrote profile "{name}" to {file} 💾'.format(
-                name=name,
-                file=self.filename,
-            ),
-        )
+        profile = {
+            'aws_access_key_id': creds['AccessKeyId'],
+            'aws_secret_access_key': creds['SecretAccessKey'],
+            'aws_session_token': creds['SessionToken'],
+            'region': region,
+            'expiration': str(creds['Expiration']),
+        }
+        self._add_profile(name, profile)
 
 
 class Session:
@@ -201,11 +190,6 @@ class Session:
             )
             if first_account == "":
                 first_account = account
-            elif first_account != account:
-                multiple_accounts = True
-
-        if multiple_accounts:
-            formatted_roles = self.account_ids_to_names(formatted_roles)
 
         formatted_roles = sorted(
             formatted_roles,
