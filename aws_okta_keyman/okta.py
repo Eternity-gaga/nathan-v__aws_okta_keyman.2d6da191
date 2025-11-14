@@ -517,32 +517,40 @@ class Okta:
             factors: Dict of supported MFA push factors from Okta
             state_token: String, Okta state token
         """
-        otp_provider = None
-        otp_factor = None
-        for factor in factors:
-            if factor["factorType"] == "sms":
-                self.request_otp(factor["id"], state_token, "SMS")
-                phone = factor["profile"]["phoneNumber"]
-                otp_provider = f"SMS ({phone})"
-                otp_factor = factor["id"]
-                break
-            if factor["factorType"] == "call":
-                self.request_otp(factor["id"], state_token, "phone call")
-                phone = factor["profile"]["phoneNumber"]
-                otp_provider = f"call ({phone})"
-                otp_factor = factor["id"]
-                break
-            if factor["factorType"] == "question":
-                raise AnswerRequired(factor, state_token)
-            if factor["factorType"] == "token:software:totp":
-                otp_provider = factor["provider"]
-                otp_factor = factor["id"]
+        # Prioritize factors - we'll try TOTP first, then question, then SMS/call
+        totp_factors = [f for f in factors if f["factorType"] == "token:software:totp"]
+        question_factors = [f for f in factors if f["factorType"] == "question"]
+        sms_factors = [f for f in factors if f["factorType"] == "sms"]
+        call_factors = [f for f in factors if f["factorType"] == "call"]
 
-        if otp_provider:
+        if totp_factors:
+            factor = totp_factors[0]
             raise PasscodeRequired(
-                fid=otp_factor,
+                fid=factor["id"],
                 state_token=state_token,
-                provider=otp_provider,
+                provider=factor["provider"],
+            )
+        elif question_factors:
+            factor = question_factors[0]
+            raise AnswerRequired(
+                factor=factor,
+                state_token=state_token,
+            )
+        elif sms_factors:
+            factor = sms_factors[0]
+            self.request_otp(factor["id"], state_token, "SMS")
+            raise PasscodeRequired(
+                fid=factor["id"],
+                state_token=state_token,
+                provider=factor["provider"],
+            )
+        elif call_factors:
+            factor = call_factors[0]
+            self.request_otp(factor["id"], state_token, "Phone Call")
+            raise PasscodeRequired(
+                fid=factor["id"],
+                state_token=state_token,
+                provider=factor["provider"],
             )
 
     def request_otp(self, fid, state_token, otp_type):
