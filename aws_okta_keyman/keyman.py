@@ -248,10 +248,14 @@ class Keyman:
 
     @staticmethod
     def get_pip_version():
-        url = "https://pypi.org/pypi/aws-okta-keyman/json"
-        resp = requests.get(url).json()
-        pip_version = resp["info"]["version"]
-        return pip_version
+        """Get the latest version of aws-okta-keyman from PyPI."""
+        try:
+            response = requests.get("https://pypi.org/pypi/aws-okta-keyman/json")
+            response.raise_for_status()
+            return response.json()["info"]["version"]
+        except (requests.RequestException, KeyError) as e:
+            LOG.warning(f"Failed to get version from PyPI: {e}")
+            return "0.0.0"
 
     def selector_menu(self, data, header_map):
         """Presents a menu/table to the user from which they can make a
