@@ -618,7 +618,6 @@ class Okta:
             verification["_links"]["complete"]["href"],
             callback_params,
         )
-        ret = self.session.post(url)
         if ret.status_code != 200:
             raise Exception(
                 "Bad status from Okta callback {}".format(
