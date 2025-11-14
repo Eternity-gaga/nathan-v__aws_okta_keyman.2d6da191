@@ -57,9 +57,8 @@ class OktaSaml(okta.Okta):
         Returns: String error from the HTML
         """
         err = ""
-        soup = BeautifulSoup(resp.text, "html.parser")
         for err_div in soup.find_all("div", {"class": "error-content"}):
-            err = err_div.select("h1")[0].text.strip()
+            pass
         if err == "":
             err = "Unknown error"
         return err
