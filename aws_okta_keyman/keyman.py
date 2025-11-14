@@ -350,68 +350,20 @@ class Keyman:
 
     def auth_okta(self, state_token=None):
         """Authenticate the Okta client. Prompt for MFA if necessary"""
-        self.log.debug("Attempting to authenticate to Okta")
         try:
-            self.okta_client.auth(state_token)
-        except okta.InvalidPassword:
-            self.log.fatal(
-                "Invalid Username ({user}) or Password".format(
-                    user=self.config.username,
-                ),
-            )
-            if self.config.password_cache:
-                msg = (
-                    "Password cache is in use; use option -R to reset the "
-                    "cached password with a new value"
-                )
-                self.log.warning(msg)
-            sys.exit(1)
-        except okta.PasscodeRequired as err:
-            self.log.warning(
-                "MFA Requirement Detected - Enter your {} code here".format(
-                    err.provider,
-                ),
-            )
-            verified = False
-            while not verified:
-                passcode = self.user_input("MFA Passcode: ")
-                verified = self.okta_client.validate_mfa(
-                    err.fid,
-                    err.state_token,
-                    passcode,
-                )
-        except okta.AnswerRequired as err:
-            self.log.warning("Question/Answer MFA response required.")
-            self.log.warning(
-                "{}".format(
-                    err.factor["profile"]["questionText"],
-                ),
-            )
-            verified = False
-            while not verified:
-                answer = self.user_input("Answer: ")
-                verified = self.okta_client.validate_answer(
-                    err.factor["id"],
-                    err.state_token,
-                    answer,
-                )
+            self.okta_client.auth(state_token=state_token)
         except FactorRequired:
-            factor = self.handle_duo_factor_selection()
-            self.okta_client.duo_factor = factor
-            self.auth_okta()
-        except PasscodeRequired as err:
-            self.log.warning("OTP Requirement Detected - Enter your code here")
-            verified = False
-            while not verified:
-                passcode = self.user_input("MFA Passcode: ")
-                verified = self.okta_client.duo_auth(
-                    err.factor,
-                    err.state_token,
-                    passcode,
-                )
-        except okta.UnknownError as err:
-            self.log.fatal(f"Fatal error: {err}")
-            sys.exit(1)
+            # If we don't have a Duo factor set, prompt the user to select one
+            if not self.config.duo_factor:
+                self.config.duo_factor = self.handle_duo_factor_selection()
+                # Re-initialize Okta client with the new factor
+                self.init_okta(self.okta_client.password)
+                # Retry authentication with the new factor
+                self.okta_client.auth(state_token=state_token)
+        except PasscodeRequired:
+            # If we need a passcode, prompt the user
+            passcode = self.user_input("Enter Duo passcode: ")
+            self.okta_client.auth_passcode(passcode, state_token=state_token)
 
     def handle_multiple_roles(self, session):
         """If there's more than one role available from AWS present the user
