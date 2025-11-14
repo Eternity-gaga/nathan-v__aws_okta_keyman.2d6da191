@@ -284,16 +284,11 @@ class Session:
 
     def _print_creds(self):
         """Print out the retrieved credentials to the screen"""
-        cred_str = "AWS_ACCESS_KEY_ID = {}\n".format(self.creds["AccessKeyId"])
-        cred_str = "{}AWS_SECRET_ACCESS_KEY = {}\n".format(
-            cred_str,
-            self.creds["SecretAccessKey"],
-        )
-        cred_str = "{}AWS_SESSION_TOKEN = {}".format(
-            cred_str,
-            self.creds["SessionToken"],
-        )
-        LOG.info(f"AWS Credentials: \n\n\n{cred_str}\n\n")
+        print("AWS Temporary Credentials:")
+        print(f"  Access Key ID: {self.creds['AccessKeyId']}")
+        print(f"  Secret Access Key: {self.creds['SecretAccessKey']}")
+        print(f"  Session Token: {self.creds['SessionToken']}")
+        print(f"  Expiration: {self.creds['Expiration']}")
 
     def generate_aws_console_url(self, issuer):
         """Generate a URL for logging into the AWS console with the current
@@ -341,6 +336,7 @@ class Session:
         return var_string
 
     def account_ids_to_names(self, roles):
+        LOG.debug(f"AWS roles with friendly names: {accounts}")
         """Turn account IDs into user-friendly names
 
         args:
@@ -348,6 +344,9 @@ class Session:
 
         Returns: Dict of account names and role names for user selection
         """
+        return roles
+        for role in roles:
+            role["account"] = accounts[role["account"]]
         try:
             accounts = self.get_account_name_map()
         except Exception:
@@ -357,10 +356,6 @@ class Session:
             )
             LOG.warning(msg)
             return roles
-        for role in roles:
-            role["account"] = accounts[role["account"]]
-        LOG.debug(f"AWS roles with friendly names: {accounts}")
-        return roles
 
     def get_account_name_map(self):
         """Get the friendly to ID mappings from AWS via hacktastic HTML
