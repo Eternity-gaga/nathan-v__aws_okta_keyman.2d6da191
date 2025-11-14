@@ -23,6 +23,7 @@ class SamlAssertion:
     """Handle the AWS SAML assertion."""
 
     def __init__(self, assertion):
+        """TODO: Implement this function"""
         self.assertion = assertion
 
     @staticmethod

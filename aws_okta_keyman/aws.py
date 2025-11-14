@@ -175,7 +175,7 @@ class Session:
                 "%Y-%m-%d %H:%M:%S+00:00",
             )
 
-            return (now + offset) < expir
+            return (offset + now) < expir
         except (ValueError, TypeError):
             return False
 
@@ -185,42 +185,10 @@ class Session:
         Returns: Tuple, list of roles as dicts and a bool that is true when
         multiple accounts were found
         """
-        multiple_accounts = False
-        first_account = ""
-        formatted_roles = []
-        for role in self.assertion.roles():
-            account = role["role"].split(":")[4]
-            role_name = role["role"].split(":")[5].split("/")[1]
-            formatted_roles.append(
-                {
-                    "account": account,
-                    "role_name": role_name,
-                    "arn": role["role"],
-                    "principle": role["principle"],
-                },
-            )
-            if first_account == "":
-                first_account = account
-            elif first_account != account:
-                multiple_accounts = True
-
-        if multiple_accounts:
-            formatted_roles = self.account_ids_to_names(formatted_roles)
-
-        formatted_roles = sorted(
-            formatted_roles,
-            key=lambda k: (k["account"], k["role_name"]),
-        )
-
-        # set the role role index after sorting
-        i = 0
-        for role in formatted_roles:
-            role["roleIdx"] = i
-            i = i + 1
-
-        self.roles = formatted_roles
-
-        return self.roles
+        self.roles = self.assertion.roles()
+        account_ids = {role["account"] for role in self.roles}
+        multiple_accounts = len(account_ids) > 1
+        return self.roles, multiple_accounts
 
     def assume_role(self, print_only=False):
         """Use the SAML Assertion to actually get the credentials.
@@ -229,40 +197,46 @@ class Session:
         and get back a set of temporary credentials. These are written out to
         disk and can be used for an hour before they need to be replaced.
         """
-        if self.role is None:
-            if len(self.assertion.roles()) > 1:
-                raise MultipleRoles
-            self.role = 0
+        if not self.role and len(self.roles) > 1:
+            raise MultipleRoles("Multiple roles available, please specify one")
 
-        LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
+        role_arn = self.role if self.role else self.roles[0]["arn"]
+        principal_arn = None
+
+        # Find the matching principal ARN for the selected role
+        for role in self.assertion.roles():
+            if role["role"] == role_arn:
+                principal_arn = role["principle"]
+                break
+
+        if not principal_arn:
+            raise InvalidSaml("No matching principal ARN found for role")
 
         try:
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
+            response = self.sts.assume_role_with_saml(
+                RoleArn=role_arn,
+                PrincipalArn=principal_arn,
                 SAMLAssertion=self.assertion.encode(),
                 DurationSeconds=self.duration,
             )
-        except botocore.exceptions.ClientError:
-            # Try again with the default duration
-            msg = (
-                "Error assuming session with duration "
-                "{}. Retrying with 3600.".format(self.duration)
-            )
-            LOG.warning(msg)
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
-                SAMLAssertion=self.assertion.encode(),
-                DurationSeconds=3600,
-            )
 
-        self.creds = session["Credentials"]
+            self.creds = {
+                "AccessKeyId": response["Credentials"]["AccessKeyId"],
+                "SecretAccessKey": response["Credentials"]["SecretAccessKey"],
+                "SessionToken": response["Credentials"]["SessionToken"],
+                "Expiration": response["Credentials"]["Expiration"].strftime(
+                    "%Y-%m-%d %H:%M:%S+00:00",
+                ),
+            }
 
-        if print_only:
-            self._print_creds()
-        else:
-            self._write()
+            if print_only:
+                self._print_creds()
+            else:
+                self._write()
+
+        except botocore.exceptions.ClientError as err:
+            LOG.error(f"Failed to assume role: {err}")
+            raise
 
     def _write(self):
         """Write out our secrets to the Credentials object."""
@@ -301,31 +275,29 @@ class Session:
 
         Returns: string URL for console login
         """
-        creds = {
+        session_json = {
             "sessionId": self.creds["AccessKeyId"],
             "sessionKey": self.creds["SecretAccessKey"],
-            "sessionToken": self.creds["SessionToken"],
+            "sessionToken": self.creds["SessionToken"]
         }
-
-        params = {
-            "Action": "getSigninToken",
-            "SessionDuration": self.duration,
-            "Session": json.dumps(creds),
-        }
-
-        token_url = "https://signin.aws.amazon.com/federation"
-        resp = requests.get(token_url, params=params)
-        token = resp.json()["SigninToken"]
-
-        console_url = "https%3A//console.aws.amazon.com/"
-        params = ("?Action=login&Issuer={}&Destination={}" "&SigninToken={}").format(
-            issuer,
-            console_url,
-            token,
+    
+        session_str = json.dumps(session_json)
+        session_param = f"Action=getSigninToken&Session={requests.utils.quote(session_str)}"
+        signin_url = f"https://signin.aws.amazon.com/federation?{session_param}"
+    
+        response = requests.get(signin_url)
+        response.raise_for_status()
+        signin_token = response.json()["SigninToken"]
+    
+        login_url = (
+            "https://signin.aws.amazon.com/federation"
+            f"?Action=login"
+            f"&Issuer={requests.utils.quote(issuer)}"
+            f"&Destination={requests.utils.quote('https://console.aws.amazon.com/')}"
+            f"&SigninToken={signin_token}"
         )
-
-        url = f"https://signin.aws.amazon.com/federation{params}"
-        return url
+    
+        return login_url
 
     def export_creds_to_var_string(self):
         """Export the current credentials as environment vaiables"""
