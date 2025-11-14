@@ -456,33 +456,8 @@ class Keyman:
 
     def start_session(self):
         """Initialize AWS session object."""
-        self.log.info(
-            "Getting SAML Assertion from {org}".format(
-                org=self.config.org,
-            ),
-        )
-        assertion = self.okta_client.get_assertion(
-            appid=self.config.appid,
-        )
-
-        try:
-            self.log.info(
-                "Starting AWS session for {}".format(
-                    self.config.region,
-                ),
-            )
-            session = aws.Session(
-                assertion,
-                profile=self.config.name,
-                role=self.role,
-                region=self.config.region,
-                session_duration=self.config.duration,
-            )
-
-        except xml.etree.ElementTree.ParseError:
-            self.log.error("Could not find any Role in the SAML assertion")
-            self.log.error(assertion.__dict__)
-            raise aws.InvalidSaml()
+        saml = self.okta_client.get_assertion(self.config.appid)
+        session = aws.Session(saml, self.config)
         return session
 
     def aws_auth_loop(self):
