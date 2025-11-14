@@ -477,7 +477,6 @@ class Config:
         """Runs an interactive configuration to make it simpler to create
         the config file. Always uses default path.
         """
-        LOG.info("Interactive setup requested")
 
         try:
             print("\nWhat is your Okta Organization subdomain?")
@@ -526,3 +525,4 @@ class Config:
         except KeyboardInterrupt:
             print("")
             LOG.warning("User cancelled configuration; exiting")
+        LOG.info("Interactive setup requested")
