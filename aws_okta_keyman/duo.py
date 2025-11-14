@@ -163,11 +163,11 @@ class Duo:
             except KeyError:
                 raise Exception("Location missing from auth response header.")
         elif ret.status_code == 200 and sid is None:
+            raise Exception("Duo request failed.")
+        else:
             sid = ret.json()["response"]["sid"]
             certs_url = ret.json()["response"]["certs_url"]
             sid = self.do_auth(sid, certs_url)
-        else:
-            raise Exception("Duo request failed.")
 
         return sid
 
