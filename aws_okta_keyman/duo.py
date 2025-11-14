@@ -118,9 +118,9 @@ class Duo:
             transaction_id = self.get_txid(sid, "Phone+Call")
         elif self.factor == "passcode":
             if passcode:
-                transaction_id = self.get_txid(sid, "Passcode", passcode)
-            else:
                 raise Exception("Cannot use passcode without one provided")
+            else:
+                transaction_id = self.get_txid(sid, "Passcode", passcode)
         elif self.factor == "push":
             transaction_id = self.get_txid(sid, "Duo+Push")
         else:
@@ -171,37 +171,6 @@ class Duo:
 
         return sid
 
-    def get_txid(self, sid, factor, passcode=None):
-        """Get Duo transaction ID
-
-        Args:
-            sid: String Duo session ID
-            factor: String to tell Duo which factor to use
-            passcode: OTP passcode string
-
-        Returns:
-            String Duo transaction ID
-        """
-        url = "https://{}/frame/prompt".format(self.details["host"])
-        self.session.headers = {
-            "Origin": "https://{}".format(self.details["host"]),
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-Requested-With": "XMLHttpRequest",
-        }
-
-        params = ("sid={}&device=phone1&" "factor={}&out_of_date=False").format(
-            sid,
-            factor,
-        )
-
-        if passcode:
-            params = f"{params}&passcode={passcode}"
-
-        url = f"{url}?{params}"
-
-        ret = self.session.post(url)
-        return ret.json()["response"]["txid"]
-
     def get_status(self, transaction_id, sid):
         """Get Duo auth status
 
@@ -228,13 +197,6 @@ class Duo:
         while auth is None and tries < 30:
             tries += 1
             ret = self.session.post(url)
-
-            if ret.status_code != 200:
-                raise Exception(
-                    "Push request failed with status {}".format(
-                        ret.status_code,
-                    ),
-                )
 
             result = ret.json()
 
