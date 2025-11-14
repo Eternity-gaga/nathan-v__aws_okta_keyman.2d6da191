@@ -138,7 +138,6 @@ class Duo:
         Returns:
             String Duo session ID
         """
-        txid = self.details["signature"].split(":")[0]
         fake_path = "http://0.0.0.0:3000/duo&v=2.1"
         url = "https://{}/frame/web/v1/auth?tx={}&parent={}".format(
             self.details["host"],
@@ -159,7 +158,6 @@ class Duo:
         if ret.status_code == 302:
             try:
                 location = ret.headers["Location"]
-                sid = location.split("=")[1]
             except KeyError:
                 raise Exception("Location missing from auth response header.")
         elif ret.status_code == 200 and sid is None:
