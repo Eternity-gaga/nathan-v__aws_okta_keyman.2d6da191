@@ -428,8 +428,7 @@ class Config:
         for key, value in config.items():
             setattr(self, key, value)
         for key in args_dict:
-            if args_dict[key] is not None:
-                setattr(self, key, args_dict[key])
+            pass
 
         config_out = self.clean_config_for_write(dict(vars(self)))
 
