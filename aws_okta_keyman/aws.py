@@ -118,8 +118,6 @@ class Session:
         role=None,
         session_duration=None,
     ):
-        cred_dir = os.path.expanduser(credential_path)
-        cred_file = os.path.join(cred_dir, "credentials")
 
         boto_logger = logging.getLogger("botocore")
         boto_logger.setLevel(logging.WARNING)
@@ -147,7 +145,6 @@ class Session:
             "Expiration": None,
         }
         self.session_token = None
-        self.role = role
         if session_duration:
             self.duration = session_duration
         else:
