@@ -89,50 +89,23 @@ class OktaSaml(okta.Okta):
 
         Returns: String SAML response
         """
-        path = "{url}/home/amazon_aws/{appid}".format(
-            url=self.base_url,
-            appid=appid,
+        # Construct the app embed URL
+        url = "{}/home/amazon_aws/{}/0".format(self.base_url, appid)
+    
+        # Make the request to get the SAML assertion
+        resp = self.auth_session.get(
+            url,
+            headers={
+                'User-Agent': "aws-okta-keyman/{}".format(__version__),
+                'Accept': 'application/xml',
+            },
+            allow_redirects=True
         )
-        headers = {
-            "Accept": "application/json",
-            "User-Agent": f"aws_okta_keyman/{__version__}",
-            "Content-Type": "application/json",
-        }
-        resp = self.session.get(
-            path,
-            cookies={"sid": self.session_token},
-            headers=headers,
-        )
-
-        if "second-factor" in resp.url:
-            try:
-                state_token = self.get_state_token_from_html(resp.text)
-                LOG.debug("Redirected; reuathing with new token")
-                raise okta.ReauthNeeded(state_token)
-            except AttributeError:
-                LOG.debug("Error finding state token in response")
-                raise okta.ReauthNeeded()
-
-        try:
-            resp.raise_for_status()
-        except (
-            requests.exceptions.HTTPError,
-            requests.exceptions.ConnectionError,
-        ) as err:
-            if err.response.status_code == 404:
-                LOG.fatal(f"Provided App ID {appid} not found")
-                LOG.fatal("404 calling ")
-            else:
-                LOG.error(
-                    "Unknown error: {msg}".format(
-                        msg=str(err.response.__dict__),
-                    ),
-                )
-            raise okta.UnknownError()
-
-        assertion = self.assertion(resp.text)
-        if assertion == b"":
+    
+        # Check for errors in the response
+        if resp.status_code != 200:
             error = self.get_okta_error_from_response(resp)
-            LOG.fatal(error)
-            raise okta.UnknownError()
-        return assertion
+            raise RuntimeError("Okta Error: {}".format(error))
+    
+        # Parse and return the SAML assertion
+        return self.assertion(resp.content)
