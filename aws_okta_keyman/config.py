@@ -119,14 +119,6 @@ class Config:
         elif "-c" in self.argv[1:] or "--config" in self.argv[1:]:
             self.parse_args(main_required=False)
             self.parse_config(self.config)
-        elif os.path.isfile(config_file):
-            # If we haven't been told to write out the args and no filename is
-            # given just use the default path
-            self.parse_args(main_required=False)
-            self.parse_config(config_file)
-        else:
-            # No default file, none specified; operate on args only
-            self.parse_args()
         self.validate()
 
     @staticmethod
