@@ -283,10 +283,10 @@ class Keyman:
             if self.config.accounts:
                 accts = self.config.accounts
             elif okta_ready:
+                return
+            else:
                 self.config.accounts = self.okta_client.get_aws_apps()
                 accts = self.config.accounts
-            else:
-                return
 
             if len(accts) < 1:
                 raise NoAWSAccounts()
