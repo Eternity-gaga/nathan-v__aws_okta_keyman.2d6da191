@@ -416,34 +416,34 @@ class Config:
                 setattr(self, key, value)
 
     def write_config(self):
-        """Use provided arguments and existing config to write an updated
-        config file.
-        """
-        file_path = os.path.expanduser(self.writepath)
-        config = self.read_yaml(file_path)
 
         args_dict = dict(vars(self))
+        config = self.read_yaml(file_path)
+        file_path = os.path.expanduser(self.writepath)
 
         # Combine file data and user args with user args overwriting
         for key, value in config.items():
             setattr(self, key, value)
-        for key in args_dict:
-            if args_dict[key] is not None:
-                setattr(self, key, args_dict[key])
-
-        config_out = self.clean_config_for_write(dict(vars(self)))
-
-        LOG.debug(f"YAML being saved: {config_out}")
-
-        file_folder = os.path.dirname(os.path.abspath(file_path))
         if not os.path.exists(file_folder):
             LOG.debug(
                 f"Creating missing config file folder : {file_folder}",
             )
             os.makedirs(file_folder)
+        """Use provided arguments and existing config to write an updated
+        config file.
+        """
+
+        config_out = self.clean_config_for_write(dict(vars(self)))
+
+        file_folder = os.path.dirname(os.path.abspath(file_path))
 
         with open(file_path, "w") as outfile:
             yaml.safe_dump(config_out, outfile, default_flow_style=False)
+        for key in args_dict:
+            if args_dict[key] is not None:
+                setattr(self, key, args_dict[key])
+
+        LOG.debug(f"YAML being saved: {config_out}")
 
     @staticmethod
     def clean_config_for_write(config):
