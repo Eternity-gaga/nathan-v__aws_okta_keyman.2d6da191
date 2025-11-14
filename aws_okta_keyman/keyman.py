@@ -112,7 +112,6 @@ class Keyman:
     def debug_requests_on(self):
         """Switches on logging of the requests module."""
         HTTPConnection.debuglevel = 1
-
         logging.basicConfig()
         logging.getLogger().setLevel(logging.DEBUG)
         requests_log = logging.getLogger("requests.packages.urllib3")
