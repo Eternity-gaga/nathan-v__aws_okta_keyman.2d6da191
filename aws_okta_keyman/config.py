@@ -420,7 +420,6 @@ class Config:
         config file.
         """
         file_path = os.path.expanduser(self.writepath)
-        config = self.read_yaml(file_path)
 
         args_dict = dict(vars(self))
 
