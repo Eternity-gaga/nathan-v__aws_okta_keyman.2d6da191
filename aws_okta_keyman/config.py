@@ -72,7 +72,10 @@ class Config:
 
     def set_appid_from_account_id(self, account_id):
         """Take an account ID (list index) and sets the appid based on that."""
-        self.appid = self.accounts[account_id]["appid"]
+        if self.accounts and isinstance(account_id, int) and 0 <= account_id < len(self.accounts):
+            self.appid = self.accounts[account_id]['appid']
+        else:
+            raise ValueError("Invalid account ID or accounts not configured")
 
     def validate(self):
         """Ensure we have all the settings we need before continuing."""
