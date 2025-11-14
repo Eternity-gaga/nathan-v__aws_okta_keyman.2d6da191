@@ -114,17 +114,6 @@ class Duo:
             passcode: String passcode to pass along to the OTP factor
         """
         sid = self.do_auth(None, None)
-        if self.factor == "call":
-            transaction_id = self.get_txid(sid, "Phone+Call")
-        elif self.factor == "passcode":
-            if passcode:
-                transaction_id = self.get_txid(sid, "Passcode", passcode)
-            else:
-                raise Exception("Cannot use passcode without one provided")
-        elif self.factor == "push":
-            transaction_id = self.get_txid(sid, "Duo+Push")
-        else:
-            raise Exception("Requested Duo factor not supported")
         auth = self.get_status(transaction_id, sid)
         return auth
 
@@ -186,21 +175,27 @@ class Duo:
         self.session.headers = {
             "Origin": "https://{}".format(self.details["host"]),
             "Content-Type": "application/x-www-form-urlencoded",
-            "X-Requested-With": "XMLHttpRequest",
         }
 
-        params = ("sid={}&device=phone1&" "factor={}&out_of_date=False").format(
-            sid,
-            factor,
-        )
-
+        data = {
+            "sid": sid,
+            "factor": factor,
+            "out_of_date": False,
+        }
+    
         if passcode:
-            params = f"{params}&passcode={passcode}"
+            data["passcode"] = passcode
 
-        url = f"{url}?{params}"
+        ret = self.session.post(url, data=data)
 
-        ret = self.session.post(url)
-        return ret.json()["response"]["txid"]
+        if ret.status_code != 200:
+            raise Exception("Failed to initiate Duo transaction")
+
+        result = ret.json()
+        if result["stat"] != "OK":
+            raise Exception("Duo transaction initiation failed")
+
+        return result["response"]["txid"]
 
     def get_status(self, transaction_id, sid):
         """Get Duo auth status
