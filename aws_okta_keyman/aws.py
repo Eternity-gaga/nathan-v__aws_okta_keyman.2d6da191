@@ -51,23 +51,23 @@ class Credentials:
     """
 
     def __init__(self, filename):
-        self.filename = filename
+        """Initialize the Credentials object with the given filename."""
+        self.filename = os.path.expanduser(filename)
+        self.config = configparser.ConfigParser()
+
+        if os.path.exists(self.filename):
+            self.config.read(self.filename)
 
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
-        config = configparser.ConfigParser(interpolation=None)
-        try:
-            config.read_file(open(self.filename))
-        except OSError:
-            LOG.debug(f"Unable to open {self.filename}")
+        if name not in self.config.sections():
+            self.config.add_section(name)
 
-        if not config.has_section(name):
-            config.add_section(name)
+        for key, value in profile.items():
+            self.config.set(name, key, value)
 
-        [(config.set(name, k, v)) for k, v in profile.items()]
-        with open(self.filename, "w+") as configfile:
-            os.chmod(self.filename, 0o600)
-            config.write(configfile)
+        with open(self.filename, 'w') as configfile:
+            self.config.write(configfile)
 
     def add_profile(self, name, region, creds):
         """Write out a set of AWS Credentials to disk.
@@ -77,25 +77,14 @@ class Credentials:
             region: The region to use as the default region for this profile
             creds: AWS creds dict
         """
-        name = str(name)
-        self._add_profile(
-            name,
-            {
-                "output": "json",
-                "region": str(region),
-                "aws_access_key_id": str(creds["AccessKeyId"]),
-                "aws_secret_access_key": str(creds["SecretAccessKey"]),
-                "aws_security_token": str(creds["SessionToken"]),
-                "aws_session_token": str(creds["SessionToken"]),
-            },
-        )
-
-        LOG.info(
-            'Wrote profile "{name}" to {file} 💾'.format(
-                name=name,
-                file=self.filename,
-            ),
-        )
+        profile = {
+            'aws_access_key_id': creds['AccessKeyId'],
+            'aws_secret_access_key': creds['SecretAccessKey'],
+            'aws_session_token': creds['SessionToken'],
+            'region': region,
+            'expiration': str(creds['Expiration']),
+        }
+        self._add_profile(name, profile)
 
 
 class Session:
@@ -109,50 +98,27 @@ class Session:
     objects.
     """
 
-    def __init__(
-        self,
-        assertion,
-        credential_path="~/.aws",
-        profile="default",
-        region="us-east-1",
-        role=None,
-        session_duration=None,
-    ):
-        cred_dir = os.path.expanduser(credential_path)
-        cred_file = os.path.join(cred_dir, "credentials")
-
-        boto_logger = logging.getLogger("botocore")
-        boto_logger.setLevel(logging.WARNING)
-
-        if not os.path.exists(cred_dir):
-            LOG.info(
-                "Creating missing AWS Credentials dir {dir} 📁".format(
-                    dir=cred_dir,
-                ),
-            )
-            os.makedirs(cred_dir)
-
+    def __init__(self, assertion, credential_path='~/.aws', profile='default',
+        region='us-east-1', role=None, session_duration=None):
+        """Initialize the AWS Session with SAML assertion and configuration."""
+        self.assertion = assertion
+        self.credential_path = os.path.expanduser(credential_path)
         self.profile = profile
         self.region = region
-        boto3.setup_default_session()
-        self.sts = boto3.client("sts", region_name=self.region)
-        self.assertion = SamlAssertion(assertion)
-        self.writer = Credentials(cred_file)
-
-        # Populated by self.assume_role()
-        self.creds = {
-            "AccessKeyId": None,
-            "SecretAccessKey": None,
-            "SessionToken": None,
-            "Expiration": None,
-        }
-        self.session_token = None
         self.role = role
-        if session_duration:
-            self.duration = session_duration
-        else:
-            self.duration = 3600
-        self.available_roles()
+        self.duration = session_duration if session_duration else 3600
+        self.creds = None
+        self.roles = None
+
+        # Ensure credential path exists
+        if not os.path.exists(self.credential_path):
+            os.makedirs(self.credential_path, mode=0o700)
+
+        credentials_file = os.path.join(self.credential_path, 'credentials')
+        self.writer = Credentials(credentials_file)
+
+        # Initialize STS client
+        self.sts = boto3.client('sts', region_name=self.region)
 
     @property
     def is_valid(self):
@@ -201,11 +167,6 @@ class Session:
             )
             if first_account == "":
                 first_account = account
-            elif first_account != account:
-                multiple_accounts = True
-
-        if multiple_accounts:
-            formatted_roles = self.account_ids_to_names(formatted_roles)
 
         formatted_roles = sorted(
             formatted_roles,
@@ -229,10 +190,6 @@ class Session:
         and get back a set of temporary credentials. These are written out to
         disk and can be used for an hour before they need to be replaced.
         """
-        if self.role is None:
-            if len(self.assertion.roles()) > 1:
-                raise MultipleRoles
-            self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
 
