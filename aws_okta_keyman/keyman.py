@@ -45,19 +45,19 @@ class Keyman:
     """Main class for the tool."""
 
     def __init__(self, argv):
-        self.okta_client = None
-        self.log = LOG
-        self.log.info(f"{__desc__} 🔐 v{__version__}")
+        """Initialize the Keyman with configuration and logging setup.
+
+        Args:
+            argv: Command line arguments to parse for configuration
+        """
         self.config = Config(argv)
+        self.log = logging.getLogger(__name__)
         self.role = None
-        try:
-            self.config.get_config()
-        except ValueError as err:
-            self.log.fatal(err)
-            sys.exit(1)
+        self.okta_client = None
+
         if self.config.debug:
-            self.log.setLevel(logging.DEBUG)
             self.debug_requests_on()
+            self.log.setLevel(logging.DEBUG)
 
     def main(self):
         """Execute primary logic path."""
