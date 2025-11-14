@@ -471,7 +471,7 @@ class Config:
     @staticmethod
     def user_input(text):
         """Wrap input() making testing support of py2 and py3 easier."""
-        return input(text).strip()
+        return input(text)
 
     def interactive_config(self):
         """Runs an interactive configuration to make it simpler to create
