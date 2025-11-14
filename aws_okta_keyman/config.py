@@ -76,37 +76,10 @@ class Config:
 
     def validate(self):
         """Ensure we have all the settings we need before continuing."""
-        if getattr(self, "org", None) is None:
-            err = (
-                "The parameter org must be provided in the config file "
-                "or as an argument"
-            )
-            raise ValueError(err)
         duration = getattr(self, "duration", None)
-        if duration:
-            if duration > 43200 or duration < 900:
-                err = (
-                    "The parameter duration must be between 900 and 43200 "
-                    "(15m to 12h)."
-                )
-                raise ValueError(err)
 
         if self.region is None:
             self.region = "us-east-1"
-
-        if self.username is None:
-            user = getpass.getuser()
-            LOG.info(
-                "No username provided; defaulting to current user '{}'".format(
-                    user,
-                ),
-            )
-            self.username = user
-        elif "automatic-username" in self.username:
-            self.username = self.username.replace(
-                "automatic-username",
-                getpass.getuser(),
-            )
 
     def get_config(self):
         """Get the config and set everything up based on the args and/or local
