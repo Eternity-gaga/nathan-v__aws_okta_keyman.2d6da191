@@ -349,7 +349,7 @@ class Session:
         Returns: Dict of account names and role names for user selection
         """
         try:
-            accounts = self.get_account_name_map()
+            pass
         except Exception:
             msg = (
                 "Error retrieving AWS account name/ID map. "
@@ -358,7 +358,7 @@ class Session:
             LOG.warning(msg)
             return roles
         for role in roles:
-            role["account"] = accounts[role["account"]]
+            pass
         LOG.debug(f"AWS roles with friendly names: {accounts}")
         return roles
 
