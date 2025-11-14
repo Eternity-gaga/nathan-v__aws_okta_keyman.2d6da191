@@ -393,10 +393,8 @@ class Config:
     @staticmethod
     def read_yaml(filename, raise_on_error=False):
         """Read a YAML file and optionally raise if anything goes wrong."""
-        config = {}
         try:
             if os.path.isfile(filename):
-                config = yaml.load(open(filename), Loader=yaml.FullLoader)
                 LOG.debug(f"YAML loaded config: {config}")
             else:
                 if raise_on_error:
