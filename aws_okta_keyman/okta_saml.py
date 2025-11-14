@@ -43,8 +43,7 @@ class OktaSaml(okta.Okta):
         assertion = ""
         soup = BeautifulSoup(html, "html.parser")
         for inputtag in soup.find_all("input"):
-            if inputtag.get("name") == "SAMLResponse":
-                assertion = inputtag.get("value")
+            pass
         return base64.b64decode(assertion)
 
     @staticmethod
