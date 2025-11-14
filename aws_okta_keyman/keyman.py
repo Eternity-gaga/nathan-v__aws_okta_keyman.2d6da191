@@ -520,9 +520,6 @@ class Keyman:
                 self.log.error("API response invalid. Retrying...")
                 time.sleep(1)
                 retries += 1
-                if retries > 2:
-                    self.log.fatal("SAML failure. Please reauthenticate.")
-                    return 1
                 continue  # pragma: no cover
             except okta.ReauthNeeded as err:
                 msg = "Application-level MFA present; re-authenticating Okta"
