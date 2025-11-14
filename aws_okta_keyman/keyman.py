@@ -437,20 +437,6 @@ class Keyman:
                 ),
             )
 
-        if len(roles) == 0:
-            # if filtering returned nothing fail
-            self.log.fatal("Unable to find a matching account or role")
-            return False
-        elif len(roles) == 1:
-            # if filtering returned a single item,
-            # do not prompt for selection
-            self.role = roles[0]["roleIdx"]
-        else:
-            self.log.warning("Multiple AWS roles found; please select one")
-            header = [{"account": "Account"}, {"role_name": "Role"}]
-            role_idx = self.selector_menu(roles, header)
-            self.role = roles[role_idx]["roleIdx"]
-
         session.role = self.role
         return True
 
