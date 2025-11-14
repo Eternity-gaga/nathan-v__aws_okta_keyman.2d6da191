@@ -167,17 +167,6 @@ class Keyman:
                 col_wid = len(col[col_key]) + 2
             widths.append([col_key, col_wid])
         template = ""
-        for col in widths:
-            if template == "":
-                template = "{}{}:{}{}".format("{", col[0], col[1], "}")
-            else:
-                template = "{}{}{}:{}{}".format(
-                    template,
-                    "{",
-                    col[0],
-                    col[1],
-                    "}",
-                )
         return template
 
     @staticmethod
