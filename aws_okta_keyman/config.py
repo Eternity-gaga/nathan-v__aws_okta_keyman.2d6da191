@@ -195,13 +195,30 @@ class Config:
             "-o",
             "--org",
             type=str,
-            help=(
-                "Okta Organization Name - ie, if your "
-                "login URL is https://foobar.okta.com, "
-                "enter in foobar here or you may use"
-                "the complete URL."
-            ),
             required=required,
+            help="Okta Organization subdomain - ex; for "
+            "https://co.okta.com enter 'co'",
+        )
+        arg_group.add_argument(
+            "-A",
+            "--accounts",
+            type=str,
+            required=False,
+            help="AWS account configurations",
+        )
+        arg_group.add_argument(
+            "-ac",
+            "--account",
+            type=str,
+            required=False,
+            help="AWS account if multiple options",
+        )
+        arg_group.add_argument(
+            "-ro",
+            "--role",
+            type=str,
+            required=False,
+            help="AWS role if multiple options",
         )
 
     @staticmethod
