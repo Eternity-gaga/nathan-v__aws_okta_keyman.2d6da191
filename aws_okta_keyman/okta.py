@@ -468,9 +468,6 @@ class Okta:
             if factor["provider"] == "DUO":
                 LOG.debug("Duo Auth factor found")
                 push_factors.append(factor)
-            if factor["factorType"] in response_types:
-                LOG.debug("{} factor found".format(factor["factorType"]))
-                response_factors.append(factor)
 
         if len(response_factors) + len(push_factors) == 0:
             LOG.debug(
