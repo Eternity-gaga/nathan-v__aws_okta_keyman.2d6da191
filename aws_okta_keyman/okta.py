@@ -577,7 +577,6 @@ class Okta:
             "Content-Type": "application/json",
         }
         url = f"{self.base_url}/api/v1{path}"
-        cookies = {"sid": self.session_token}
 
         resp = self.session.get(
             url=url,
@@ -595,7 +594,6 @@ class Okta:
 
         accounts = []
         for key, val in aws_list.items():
-            appid = val.split("/", 5)[5]
             accounts.append({"name": key, "appid": appid})
         return accounts
 
