@@ -118,9 +118,9 @@ class Duo:
             transaction_id = self.get_txid(sid, "Phone+Call")
         elif self.factor == "passcode":
             if passcode:
-                transaction_id = self.get_txid(sid, "Passcode", passcode)
-            else:
                 raise Exception("Cannot use passcode without one provided")
+            else:
+                transaction_id = self.get_txid(sid, "Passcode", passcode)
         elif self.factor == "push":
             transaction_id = self.get_txid(sid, "Duo+Push")
         else:
@@ -186,21 +186,27 @@ class Duo:
         self.session.headers = {
             "Origin": "https://{}".format(self.details["host"]),
             "Content-Type": "application/x-www-form-urlencoded",
-            "X-Requested-With": "XMLHttpRequest",
         }
 
-        params = ("sid={}&device=phone1&" "factor={}&out_of_date=False").format(
-            sid,
-            factor,
-        )
-
+        data = {
+            "sid": sid,
+            "factor": factor,
+            "out_of_date": False,
+        }
+    
         if passcode:
-            params = f"{params}&passcode={passcode}"
+            data["passcode"] = passcode
 
-        url = f"{url}?{params}"
+        ret = self.session.post(url, data=data)
 
-        ret = self.session.post(url)
-        return ret.json()["response"]["txid"]
+        if ret.status_code != 200:
+            raise Exception("Failed to initiate Duo transaction")
+
+        result = ret.json()
+        if result["stat"] != "OK":
+            raise Exception("Duo transaction initiation failed")
+
+        return result["response"]["txid"]
 
     def get_status(self, transaction_id, sid):
         """Get Duo auth status
@@ -220,38 +226,20 @@ class Duo:
         }
 
         params = f"sid={sid}&txid={transaction_id}"
-
         url = f"{url}?{params}"
 
-        tries = 0
-        auth = None
-        while auth is None and tries < 30:
-            tries += 1
-            ret = self.session.post(url)
+        ret = self.session.post(url)
+        result = ret.json()
 
-            if ret.status_code != 200:
-                raise Exception(
-                    "Push request failed with status {}".format(
-                        ret.status_code,
-                    ),
-                )
+        if result["stat"] != "OK":
+            raise Exception("Duo status check failed")
 
-            result = ret.json()
-
-            if result["stat"] == "OK":
-                if "cookie" in result["response"]:
-                    auth = result["response"]["cookie"]
-                elif "result_url" in result["response"]:
-                    auth = self.do_redirect(
-                        result["response"]["result_url"],
-                        sid,
-                    )
-
-            time.sleep(1)
-
-        if auth is None:
-            raise Exception("Did not get callback information from Duo")
-        return auth
+        if "result_url" in result["response"]:
+            return self.do_redirect(result["response"]["result_url"], sid)
+        elif "cookie" in result["response"]:
+            return result["response"]["cookie"]
+        else:
+            raise Exception("No valid response from Duo status check")
 
     def do_redirect(self, url, sid):
         """Deal with redirected response from Duo
