@@ -202,9 +202,6 @@ class Okta:
             return None
 
         valid = self.send_user_response(fid, state_token, passcode, "passCode")
-        if valid:
-            self.set_token(valid)
-            return True
         return None
 
     def validate_answer(self, fid, state_token, answer):
