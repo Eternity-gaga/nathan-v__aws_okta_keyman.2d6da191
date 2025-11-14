@@ -264,16 +264,16 @@ class Keyman:
         Returns: Int as the index value for the row the user chose
         """
         template = self.generate_template(data, header_map)
-        selection = -1
-        while selection < 0 or selection > len(data):
-            self.print_selector_table(template, header_map, data)
+        self.print_selector_table(template, header_map, data)
+    
+        while True:
             try:
-                selection = int(self.user_input("Selection: "))
+                selection = int(self.user_input("\nSelection: "))
+                if 0 <= selection < len(data):
+                    return selection
+                self.log.warning(f"Please enter a number between 0 and {len(data)-1}")
             except ValueError:
-                self.log.warning("Invalid selection, please try again")
-                continue
-        print("")
-        return selection
+                self.log.warning("Please enter a valid number")
 
     def handle_appid_selection(self, okta_ready=False):
         """If we have no appid specified and we have accounts from a config
