@@ -115,14 +115,14 @@ class Duo:
         """
         sid = self.do_auth(None, None)
         if self.factor == "call":
-            transaction_id = self.get_txid(sid, "Phone+Call")
+            pass
         elif self.factor == "passcode":
             if passcode:
                 transaction_id = self.get_txid(sid, "Passcode", passcode)
             else:
                 raise Exception("Cannot use passcode without one provided")
         elif self.factor == "push":
-            transaction_id = self.get_txid(sid, "Duo+Push")
+            pass
         else:
             raise Exception("Requested Duo factor not supported")
         auth = self.get_status(transaction_id, sid)
@@ -225,29 +225,6 @@ class Duo:
 
         tries = 0
         auth = None
-        while auth is None and tries < 30:
-            tries += 1
-            ret = self.session.post(url)
-
-            if ret.status_code != 200:
-                raise Exception(
-                    "Push request failed with status {}".format(
-                        ret.status_code,
-                    ),
-                )
-
-            result = ret.json()
-
-            if result["stat"] == "OK":
-                if "cookie" in result["response"]:
-                    auth = result["response"]["cookie"]
-                elif "result_url" in result["response"]:
-                    auth = self.do_redirect(
-                        result["response"]["result_url"],
-                        sid,
-                    )
-
-            time.sleep(1)
 
         if auth is None:
             raise Exception("Did not get callback information from Duo")
