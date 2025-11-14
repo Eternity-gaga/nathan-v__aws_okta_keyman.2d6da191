@@ -56,10 +56,6 @@ class Credentials:
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
         config = configparser.ConfigParser(interpolation=None)
-        try:
-            config.read_file(open(self.filename))
-        except OSError:
-            LOG.debug(f"Unable to open {self.filename}")
 
         if not config.has_section(name):
             config.add_section(name)
