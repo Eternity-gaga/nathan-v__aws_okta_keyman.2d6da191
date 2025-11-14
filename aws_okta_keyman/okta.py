@@ -323,46 +323,43 @@ class Okta:
             Dict (JSON) of API response for the MFA status if successful
             otherwise None
         """
-        if self.duo_factor is None:
-            # Prompt user for which Duo factor to use
-            raise duo.FactorRequired(id, state_token)
-
-        if self.duo_factor == "passcode" and not passcode:
-            raise duo.PasscodeRequired(fid, state_token)
-
+        LOG.debug("Starting Duo authentication")
         path = f"/authn/factors/{fid}/verify"
         data = {
             "fid": fid,
             "stateToken": state_token,
         }
         ret = self._request(path, data)
+
+        # Extract Duo verification details
         verification = ret["_embedded"]["factor"]["_embedded"]["verification"]
+        host = verification["host"]
+        signature = verification["signature"]
+        callback = verification["_links"]["complete"]["href"]
 
-        auth = None
-        duo_client = duo.Duo(verification, state_token, self.duo_factor)
-        if self.duo_factor == "web":
-            # Duo Web via local browser
-            LOG.warning("Duo required; opening browser...")
-            proc = Process(target=duo_client.trigger_web_duo)
-            proc.start()
-            time.sleep(2)
-            webbrowser.open_new("http://127.0.0.1:65432/duo.html")
-        elif self.duo_factor == "passcode":
-            # Duo auth with OTP code without a browser
-            LOG.warning("Duo required; using OTP...")
-            auth = duo_client.trigger_duo(passcode=passcode)
+        # Perform Duo authentication
+        if passcode:
+            LOG.debug("Using Duo passcode authentication")
+            auth = duo.authenticate_passcode(host, signature, passcode)
         else:
-            # Duo Auth without the browser
-            LOG.warning("Duo required; check your phone... 📱")
-            auth = duo_client.trigger_duo()
+            LOG.debug("Using Duo push authentication")
+            if self.duo_factor:
+                auth = duo.authenticate(host, signature, self.duo_factor)
+            else:
+                auth = duo.authenticate_auto(host, signature)
 
-        if auth is not None:
-            self.mfa_callback(auth, verification, state_token)
+        if not auth:
+            LOG.error("Duo authentication failed")
+            return None
 
+        # Complete Okta callback
+        self.mfa_callback(auth, verification, state_token)
+
+        # Enter MFA wait loop
         ret = self.mfa_wait_loop(ret, data)
         if ret:
             self.set_token(ret)
-            return True
+            return ret
         return None
 
     def mfa_wait_loop(self, ret, data, sleep=2):
