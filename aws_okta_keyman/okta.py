@@ -461,16 +461,6 @@ class Okta:
         response_types = ["sms", "question", "call", "token:software:totp"]
         push_factors = []
         response_factors = []
-        for factor in ret["_embedded"]["factors"]:
-            if factor["factorType"] == "push":
-                LOG.debug("Okta Verify factor found")
-                push_factors.append(factor)
-            if factor["provider"] == "DUO":
-                LOG.debug("Duo Auth factor found")
-                push_factors.append(factor)
-            if factor["factorType"] in response_types:
-                LOG.debug("{} factor found".format(factor["factorType"]))
-                response_factors.append(factor)
 
         if len(response_factors) + len(push_factors) == 0:
             LOG.debug(
