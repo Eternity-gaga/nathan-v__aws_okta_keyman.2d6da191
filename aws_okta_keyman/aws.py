@@ -61,9 +61,6 @@ class Credentials:
         except OSError:
             LOG.debug(f"Unable to open {self.filename}")
 
-        if not config.has_section(name):
-            config.add_section(name)
-
         [(config.set(name, k, v)) for k, v in profile.items()]
         with open(self.filename, "w+") as configfile:
             os.chmod(self.filename, 0o600)
@@ -109,51 +106,6 @@ class Session:
     objects.
     """
 
-    def __init__(
-        self,
-        assertion,
-        credential_path="~/.aws",
-        profile="default",
-        region="us-east-1",
-        role=None,
-        session_duration=None,
-    ):
-        cred_dir = os.path.expanduser(credential_path)
-        cred_file = os.path.join(cred_dir, "credentials")
-
-        boto_logger = logging.getLogger("botocore")
-        boto_logger.setLevel(logging.WARNING)
-
-        if not os.path.exists(cred_dir):
-            LOG.info(
-                "Creating missing AWS Credentials dir {dir} 📁".format(
-                    dir=cred_dir,
-                ),
-            )
-            os.makedirs(cred_dir)
-
-        self.profile = profile
-        self.region = region
-        boto3.setup_default_session()
-        self.sts = boto3.client("sts", region_name=self.region)
-        self.assertion = SamlAssertion(assertion)
-        self.writer = Credentials(cred_file)
-
-        # Populated by self.assume_role()
-        self.creds = {
-            "AccessKeyId": None,
-            "SecretAccessKey": None,
-            "SessionToken": None,
-            "Expiration": None,
-        }
-        self.session_token = None
-        self.role = role
-        if session_duration:
-            self.duration = session_duration
-        else:
-            self.duration = 3600
-        self.available_roles()
-
     @property
     def is_valid(self):
         """Return True if the Session is still valid.
@@ -163,13 +115,7 @@ class Session:
         """
         # Consider the tokens expired when they have 10m left
         try:
-            msg = "Session Expiration: {}  // Now: {}".format(
-                self.creds["Expiration"],
-                datetime.datetime.utcnow(),
-            )
             LOG.debug(msg)
-            offset = datetime.timedelta(seconds=600)
-            now = datetime.datetime.utcnow()
             expir = datetime.datetime.strptime(
                 str(self.creds["Expiration"]),
                 "%Y-%m-%d %H:%M:%S+00:00",
@@ -190,7 +136,6 @@ class Session:
         formatted_roles = []
         for role in self.assertion.roles():
             account = role["role"].split(":")[4]
-            role_name = role["role"].split(":")[5].split("/")[1]
             formatted_roles.append(
                 {
                     "account": account,
@@ -207,62 +152,14 @@ class Session:
         if multiple_accounts:
             formatted_roles = self.account_ids_to_names(formatted_roles)
 
-        formatted_roles = sorted(
-            formatted_roles,
-            key=lambda k: (k["account"], k["role_name"]),
-        )
-
         # set the role role index after sorting
         i = 0
         for role in formatted_roles:
-            role["roleIdx"] = i
             i = i + 1
 
         self.roles = formatted_roles
 
         return self.roles
-
-    def assume_role(self, print_only=False):
-        """Use the SAML Assertion to actually get the credentials.
-
-        Uses the supplied (one time use!) SAML Assertion to go out to Amazon
-        and get back a set of temporary credentials. These are written out to
-        disk and can be used for an hour before they need to be replaced.
-        """
-        if self.role is None:
-            if len(self.assertion.roles()) > 1:
-                raise MultipleRoles
-            self.role = 0
-
-        LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
-
-        try:
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
-                SAMLAssertion=self.assertion.encode(),
-                DurationSeconds=self.duration,
-            )
-        except botocore.exceptions.ClientError:
-            # Try again with the default duration
-            msg = (
-                "Error assuming session with duration "
-                "{}. Retrying with 3600.".format(self.duration)
-            )
-            LOG.warning(msg)
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
-                SAMLAssertion=self.assertion.encode(),
-                DurationSeconds=3600,
-            )
-
-        self.creds = session["Credentials"]
-
-        if print_only:
-            self._print_creds()
-        else:
-            self._write()
 
     def _write(self):
         """Write out our secrets to the Credentials object."""
@@ -326,19 +223,6 @@ class Session:
 
         url = f"https://signin.aws.amazon.com/federation{params}"
         return url
-
-    def export_creds_to_var_string(self):
-        """Export the current credentials as environment vaiables"""
-        var_string = (
-            "export AWS_ACCESS_KEY_ID={}; "
-            "export AWS_SECRET_ACCESS_KEY={}; "
-            "export AWS_SESSION_TOKEN={};"
-        ).format(
-            self.creds["AccessKeyId"],
-            self.creds["SecretAccessKey"],
-            self.creds["SessionToken"],
-        )
-        return var_string
 
     def account_ids_to_names(self, roles):
         """Turn account IDs into user-friendly names

@@ -181,20 +181,6 @@ class Keyman:
         return template
 
     @staticmethod
-    def generate_header(header_map):
-        """Generates a table header
-
-        Args:
-        header_map: List of dicts with the header name to key map
-
-        Returns: Dict mapping data keys to column headers
-        """
-        header_dict = {}
-        for col in header_map:
-            header_dict.update(col)
-        return header_dict
-
-    @staticmethod
     def print_selector_table(template, header_map, data):
         """Prints out a formatted table of data with headers and index
         numbers so that the user can be prompted to select a row as their
@@ -321,32 +307,6 @@ class Keyman:
         msg = "Using factor: {}".format(factors[duo_factor_index]["name"])
         self.log.info(msg)
         return factors[duo_factor_index]["factor"]
-
-    def init_okta(self, password):
-        """Initialize the Okta client or exit if the client received an empty
-        input value
-        """
-        try:
-            if self.config.oktapreview is True:
-                self.okta_client = okta_saml.OktaSaml(
-                    self.config.org,
-                    self.config.username,
-                    password,
-                    self.config.duo_factor,
-                    oktapreview=True,
-                )
-            else:
-                duo_factor = self.config.duo_factor
-                self.okta_client = okta_saml.OktaSaml(
-                    self.config.org,
-                    self.config.username,
-                    password,
-                    duo_factor=duo_factor,
-                )
-
-        except okta.EmptyInput:
-            self.log.fatal("Cannot enter a blank string for any input")
-            sys.exit(1)
 
     def auth_okta(self, state_token=None):
         """Authenticate the Okta client. Prompt for MFA if necessary"""
