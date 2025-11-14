@@ -112,21 +112,22 @@ class Config:
         """Get the config and set everything up based on the args and/or local
         config file.
         """
-        config_file = os.path.expanduser("~") + "/.config/aws_okta_keyman.yml"
-        if "-w" in self.argv[1:] or "--writepath" in self.argv[1:]:
-            self.parse_args(main_required=False)
-            self.write_config()
-        elif "-c" in self.argv[1:] or "--config" in self.argv[1:]:
-            self.parse_args(main_required=False)
-            self.parse_config(self.config)
-        elif os.path.isfile(config_file):
-            # If we haven't been told to write out the args and no filename is
-            # given just use the default path
-            self.parse_args(main_required=False)
+        # First parse command line arguments
+        self.parse_args(main_required=False)
+    
+        # Determine config file path (command line specified or default)
+        config_file = getattr(self, 'config', None)
+        if config_file is None:
+            config_file = os.path.expanduser(self.writepath)
+    
+        # If config file exists, parse it
+        if os.path.isfile(config_file):
             self.parse_config(config_file)
-        else:
-            # No default file, none specified; operate on args only
-            self.parse_args()
+    
+        # Re-parse command line arguments to ensure they override config file settings
+        self.parse_args(main_required=False)
+    
+        # Validate the final configuration
         self.validate()
 
     @staticmethod
