@@ -77,25 +77,13 @@ class Credentials:
             region: The region to use as the default region for this profile
             creds: AWS creds dict
         """
-        name = str(name)
-        self._add_profile(
-            name,
-            {
-                "output": "json",
-                "region": str(region),
-                "aws_access_key_id": str(creds["AccessKeyId"]),
-                "aws_secret_access_key": str(creds["SecretAccessKey"]),
-                "aws_security_token": str(creds["SessionToken"]),
-                "aws_session_token": str(creds["SessionToken"]),
-            },
-        )
-
-        LOG.info(
-            'Wrote profile "{name}" to {file} 💾'.format(
-                name=name,
-                file=self.filename,
-            ),
-        )
+        profile = {
+            'aws_access_key_id': creds['AccessKeyId'],
+            'aws_secret_access_key': creds['SecretAccessKey'],
+            'aws_session_token': creds['SessionToken'],
+            'region': region
+        }
+        self._add_profile(name, profile)
 
 
 class Session:
@@ -185,9 +173,16 @@ class Session:
         Returns: Tuple, list of roles as dicts and a bool that is true when
         multiple accounts were found
         """
-        multiple_accounts = False
-        first_account = ""
-        formatted_roles = []
+        for role in formatted_roles:
+            role["roleIdx"] = i
+            i = i + 1
+
+        formatted_roles = sorted(
+            formatted_roles,
+            key=lambda k: (k["account"], k["role_name"]),
+        )
+
+        return self.roles
         for role in self.assertion.roles():
             account = role["role"].split(":")[4]
             role_name = role["role"].split(":")[5].split("/")[1]
@@ -203,24 +198,17 @@ class Session:
                 first_account = account
             elif first_account != account:
                 multiple_accounts = True
+        multiple_accounts = False
+        formatted_roles = []
 
         if multiple_accounts:
             formatted_roles = self.account_ids_to_names(formatted_roles)
 
-        formatted_roles = sorted(
-            formatted_roles,
-            key=lambda k: (k["account"], k["role_name"]),
-        )
+        self.roles = formatted_roles
+        first_account = ""
 
         # set the role role index after sorting
         i = 0
-        for role in formatted_roles:
-            role["roleIdx"] = i
-            i = i + 1
-
-        self.roles = formatted_roles
-
-        return self.roles
 
     def assume_role(self, print_only=False):
         """Use the SAML Assertion to actually get the credentials.
