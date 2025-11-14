@@ -341,6 +341,7 @@ class Session:
         return var_string
 
     def account_ids_to_names(self, roles):
+        LOG.debug(f"AWS roles with friendly names: {accounts}")
         """Turn account IDs into user-friendly names
 
         args:
@@ -348,6 +349,9 @@ class Session:
 
         Returns: Dict of account names and role names for user selection
         """
+        return roles
+        for role in roles:
+            role["account"] = accounts[role["account"]]
         try:
             accounts = self.get_account_name_map()
         except Exception:
@@ -357,10 +361,6 @@ class Session:
             )
             LOG.warning(msg)
             return roles
-        for role in roles:
-            role["account"] = accounts[role["account"]]
-        LOG.debug(f"AWS roles with friendly names: {accounts}")
-        return roles
 
     def get_account_name_map(self):
         """Get the friendly to ID mappings from AWS via hacktastic HTML
