@@ -34,33 +34,33 @@ class Config:
     """Config class for all tool configuration settings."""
 
     def __init__(self, argv):
+        """Initialize the Config object with default values and store command line arguments."""
         self.argv = argv
-        self.config = None
-        self.writepath = "~/.config/aws_okta_keyman.yml"
+    
+        # Main configuration options
         self.org = None
-        self.accounts = None
         self.username = None
-        self.reup = None
-        self.debug = None
         self.appid = None
+        self.debug = False
+        self.reup = False
         self.duo_factor = None
         self.name = "default"
-        self.oktapreview = None
-        self.password_cache = None
-        self.password_reset = None
+        self.config = None
+        self.writepath = "~/.config/aws_okta_keyman.yml"
+        self.oktapreview = False
+        self.password_cache = False
+        self.password_reset = False
         self.command = None
-        self.screen = None
+        self.screen = False
         self.region = None
         self.duration = None
-        self.console = None
-        self.update = None
+        self.console = False
+        self.update = False
         self.account = None
         self.role = None
-
-        if len(argv) > 1:
-            if argv[1] == "config":
-                self.interactive_config()
-                sys.exit(0)
+    
+        # Accounts list for AWS integrations
+        self.accounts = None
 
     def full_app_url(self):
         """Retrieve the full Okta app URL."""
