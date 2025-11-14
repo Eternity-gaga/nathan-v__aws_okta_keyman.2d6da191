@@ -51,7 +51,8 @@ class Credentials:
     """
 
     def __init__(self, filename):
-        self.filename = filename
+        """Initialize the Credentials object with the filename to use for storing AWS credentials"""
+        self.filename = os.path.expanduser(filename)
 
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
@@ -232,7 +233,6 @@ class Session:
         if self.role is None:
             if len(self.assertion.roles()) > 1:
                 raise MultipleRoles
-            self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
 
@@ -244,11 +244,6 @@ class Session:
                 DurationSeconds=self.duration,
             )
         except botocore.exceptions.ClientError:
-            # Try again with the default duration
-            msg = (
-                "Error assuming session with duration "
-                "{}. Retrying with 3600.".format(self.duration)
-            )
             LOG.warning(msg)
             session = self.sts.assume_role_with_saml(
                 RoleArn=self.roles[self.role]["arn"],
