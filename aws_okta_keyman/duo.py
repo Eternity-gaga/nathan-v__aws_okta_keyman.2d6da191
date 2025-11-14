@@ -61,11 +61,19 @@ class Duo:
     """Does all the background work needed to serve the Duo iframe."""
 
     def __init__(self, details, state_token, factor=None):
+        """Initialize the Duo authentication handler
+    
+        Args:
+            details: Dictionary containing Duo authentication details
+            state_token: String state token for the authentication session
+            factor: Optional string specifying which Duo factor to use
+        """
         self.details = details
         self.token = state_token
+        self.state_token = state_token
         self.factor = factor
-        self.html = None
         self.session = requests.Session()
+        self.html = None
 
     def trigger_web_duo(self):
         """Start the webserver with the data needed to display the Duo
