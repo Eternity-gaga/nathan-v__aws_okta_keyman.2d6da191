@@ -163,13 +163,7 @@ class Session:
         """
         # Consider the tokens expired when they have 10m left
         try:
-            msg = "Session Expiration: {}  // Now: {}".format(
-                self.creds["Expiration"],
-                datetime.datetime.utcnow(),
-            )
             LOG.debug(msg)
-            offset = datetime.timedelta(seconds=600)
-            now = datetime.datetime.utcnow()
             expir = datetime.datetime.strptime(
                 str(self.creds["Expiration"]),
                 "%Y-%m-%d %H:%M:%S+00:00",
