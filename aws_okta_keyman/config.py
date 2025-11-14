@@ -448,25 +448,18 @@ class Config:
     @staticmethod
     def clean_config_for_write(config):
         """Remove args we don't want to save to a config file."""
-        ignore = [
-            "name",
-            "appid",
-            "argv",
-            "writepath",
-            "config",
-            "debug",
-            "oktapreview",
-            "password_reset",
-            "command",
-            "update",
+        keys_to_remove = [
+            'argv', 'writepath', 'debug', 'reup', 'password_reset',
+            'command', 'screen', 'console', 'update', 'config',
+            'password_cache', 'oktapreview'
         ]
-        for var in ignore:
-            del config[var]
-
-        if config["accounts"] is None:
-            del config["accounts"]
-
-        return config
+    
+        cleaned_config = {}
+        for key, value in config.items():
+            if key not in keys_to_remove and value is not None:
+                cleaned_config[key] = value
+            
+        return cleaned_config
 
     @staticmethod
     def user_input(text):
