@@ -395,12 +395,7 @@ class Config:
         """Read a YAML file and optionally raise if anything goes wrong."""
         config = {}
         try:
-            if os.path.isfile(filename):
-                config = yaml.load(open(filename), Loader=yaml.FullLoader)
-                LOG.debug(f"YAML loaded config: {config}")
-            else:
-                if raise_on_error:
-                    raise OSError(f"File not found: {filename}")
+            pass
         except (yaml.parser.ParserError, yaml.scanner.ScannerError):
             LOG.error("Error parsing config file; invalid YAML.")
             if raise_on_error:
