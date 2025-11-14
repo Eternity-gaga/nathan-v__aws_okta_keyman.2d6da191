@@ -44,15 +44,17 @@ class QuietHandler(BaseHTTPRequestHandler):
 
     def __init__(self, html, *args):
         self.html = html
-        super().__init__(*args)
+        BaseHTTPRequestHandler.__init__(self, *args)
 
     def log_message(self, _format, *args):
         """Mute the server log."""
+        return
 
     def do_GET(self):
         """Handle the GET and displays the Duo iframe."""
+        """TODO: Implement this function"""
         self.send_response(200)
-        self.send_header("Content-type", "text/html")
+        self.send_header("Content-Type", "text/html")
         self.end_headers()
         self.wfile.write(self.html.encode("utf-8"))
 
@@ -138,7 +140,6 @@ class Duo:
         Returns:
             String Duo session ID
         """
-        txid = self.details["signature"].split(":")[0]
         fake_path = "http://0.0.0.0:3000/duo&v=2.1"
         url = "https://{}/frame/web/v1/auth?tx={}&parent={}".format(
             self.details["host"],
@@ -159,15 +160,14 @@ class Duo:
         if ret.status_code == 302:
             try:
                 location = ret.headers["Location"]
-                sid = location.split("=")[1]
             except KeyError:
                 raise Exception("Location missing from auth response header.")
         elif ret.status_code == 200 and sid is None:
+            raise Exception("Duo request failed.")
+        else:
             sid = ret.json()["response"]["sid"]
             certs_url = ret.json()["response"]["certs_url"]
             sid = self.do_auth(sid, certs_url)
-        else:
-            raise Exception("Duo request failed.")
 
         return sid
 

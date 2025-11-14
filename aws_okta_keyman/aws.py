@@ -55,18 +55,22 @@ class Credentials:
 
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
-        config = configparser.ConfigParser(interpolation=None)
-        try:
-            config.read_file(open(self.filename))
-        except OSError:
-            LOG.debug(f"Unable to open {self.filename}")
-
+        config = configparser.ConfigParser()
+    
+        # Read existing config if file exists
+        if os.path.exists(self.filename):
+            config.read(self.filename)
+    
+        # Add or update the profile section
         if not config.has_section(name):
             config.add_section(name)
-
-        [(config.set(name, k, v)) for k, v in profile.items()]
-        with open(self.filename, "w+") as configfile:
-            os.chmod(self.filename, 0o600)
+    
+        for key, value in profile.items():
+            config.set(name, key, value)
+    
+        # Write the updated config back to file with secure permissions
+        with open(self.filename, 'w') as configfile:
+            os.chmod(self.filename, 0o600)  # Set permissions to owner RW only
             config.write(configfile)
 
     def add_profile(self, name, region, creds):
@@ -109,50 +113,27 @@ class Session:
     objects.
     """
 
-    def __init__(
-        self,
-        assertion,
-        credential_path="~/.aws",
-        profile="default",
-        region="us-east-1",
-        role=None,
-        session_duration=None,
-    ):
-        cred_dir = os.path.expanduser(credential_path)
-        cred_file = os.path.join(cred_dir, "credentials")
-
-        boto_logger = logging.getLogger("botocore")
-        boto_logger.setLevel(logging.WARNING)
-
-        if not os.path.exists(cred_dir):
-            LOG.info(
-                "Creating missing AWS Credentials dir {dir} 📁".format(
-                    dir=cred_dir,
-                ),
-            )
-            os.makedirs(cred_dir)
-
+    def __init__(self, assertion, credential_path='~/.aws', profile='default',
+        region='us-east-1', role=None, session_duration=None):
+        """Initialize the AWS Session with SAML assertion and configuration."""
+        self.assertion = assertion
+        self.credential_path = os.path.expanduser(credential_path)
         self.profile = profile
         self.region = region
-        boto3.setup_default_session()
-        self.sts = boto3.client("sts", region_name=self.region)
-        self.assertion = SamlAssertion(assertion)
-        self.writer = Credentials(cred_file)
-
-        # Populated by self.assume_role()
-        self.creds = {
-            "AccessKeyId": None,
-            "SecretAccessKey": None,
-            "SessionToken": None,
-            "Expiration": None,
-        }
-        self.session_token = None
         self.role = role
-        if session_duration:
-            self.duration = session_duration
-        else:
-            self.duration = 3600
-        self.available_roles()
+        self.duration = session_duration if session_duration else 3600
+        self.creds = None
+        self.roles = None
+
+        # Ensure credential path exists
+        if not os.path.exists(self.credential_path):
+            os.makedirs(self.credential_path, mode=0o700)
+
+        credentials_file = os.path.join(self.credential_path, 'credentials')
+        self.writer = Credentials(credentials_file)
+
+        # Initialize STS client
+        self.sts = boto3.client('sts', region_name=self.region)
 
     @property
     def is_valid(self):
@@ -163,13 +144,7 @@ class Session:
         """
         # Consider the tokens expired when they have 10m left
         try:
-            msg = "Session Expiration: {}  // Now: {}".format(
-                self.creds["Expiration"],
-                datetime.datetime.utcnow(),
-            )
             LOG.debug(msg)
-            offset = datetime.timedelta(seconds=600)
-            now = datetime.datetime.utcnow()
             expir = datetime.datetime.strptime(
                 str(self.creds["Expiration"]),
                 "%Y-%m-%d %H:%M:%S+00:00",
@@ -266,21 +241,7 @@ class Session:
 
     def _write(self):
         """Write out our secrets to the Credentials object."""
-        self.writer.add_profile(
-            name=self.profile,
-            region=self.region,
-            creds=self.creds,
-        )
-        LOG.info(
-            "Current time is {time}".format(
-                time=datetime.datetime.utcnow(),
-            ),
-        )
-        LOG.info(
-            "Session expires at {time} ⏳".format(
-                time=self.creds["Expiration"],
-            ),
-        )
+        self.writer.add_profile(self.profile, self.region, self.creds)
 
     def _print_creds(self):
         """Print out the retrieved credentials to the screen"""
@@ -329,16 +290,10 @@ class Session:
 
     def export_creds_to_var_string(self):
         """Export the current credentials as environment vaiables"""
-        var_string = (
-            "export AWS_ACCESS_KEY_ID={}; "
-            "export AWS_SECRET_ACCESS_KEY={}; "
-            "export AWS_SESSION_TOKEN={};"
-        ).format(
-            self.creds["AccessKeyId"],
-            self.creds["SecretAccessKey"],
-            self.creds["SessionToken"],
-        )
-        return var_string
+        export_str = f'export AWS_ACCESS_KEY_ID="{self.creds["AccessKeyId"]}"\n'
+        export_str += f'export AWS_SECRET_ACCESS_KEY="{self.creds["SecretAccessKey"]}"\n'
+        export_str += f'export AWS_SESSION_TOKEN="{self.creds["SessionToken"]}"'
+        return export_str
 
     def account_ids_to_names(self, roles):
         """Turn account IDs into user-friendly names
