@@ -56,13 +56,24 @@ class OktaSaml(okta.Okta):
 
         Returns: String error from the HTML
         """
-        err = ""
         soup = BeautifulSoup(resp.text, "html.parser")
-        for err_div in soup.find_all("div", {"class": "error-content"}):
-            err = err_div.select("h1")[0].text.strip()
-        if err == "":
-            err = "Unknown error"
-        return err
+    
+        # First try to find error in the title
+        title = soup.find('title')
+        if title and 'error' in title.text.lower():
+            return title.text.strip()
+    
+        # Then look for error boxes or messages
+        error_div = soup.find('div', {'class': 'error'})
+        if error_div:
+            return error_div.text.strip()
+    
+        error_span = soup.find('span', {'class': 'error'})
+        if error_span:
+            return error_span.text.strip()
+    
+        # If no specific error elements found, return the response status
+        return f"Unknown error occurred (HTTP {resp.status_code})"
 
     @staticmethod
     def get_state_token_from_html(html):
