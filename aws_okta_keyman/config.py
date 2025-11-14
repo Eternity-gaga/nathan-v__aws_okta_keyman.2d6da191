@@ -170,14 +170,6 @@ class Config:
 
         optional_args = arg_parser.add_argument_group("Optional arguments")
 
-        if main_required:
-            required_args = arg_parser.add_argument_group(
-                "Required arguments " "or settings",
-            )
-            self.main_args(required_args, main_required)
-        else:
-            self.main_args(optional_args)
-
         self.optional_args(optional_args)
 
         config = arg_parser.parse_args(args=self.argv[1:])
