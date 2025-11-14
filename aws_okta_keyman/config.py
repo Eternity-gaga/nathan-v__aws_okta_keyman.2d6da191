@@ -463,9 +463,6 @@ class Config:
         for var in ignore:
             del config[var]
 
-        if config["accounts"] is None:
-            del config["accounts"]
-
         return config
 
     @staticmethod
