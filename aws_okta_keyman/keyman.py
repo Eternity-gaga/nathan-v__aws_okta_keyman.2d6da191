@@ -158,27 +158,29 @@ class Keyman:
 
         Returns: String template used for printing a padded table
         """
-        widths = []
+        # Extract all column keys and their display names
+        columns = {}
         for col in header_map:
-            col_key = list(col.keys())[0]
-            values = [row[col_key] for row in data]
-            col_wid = max(len(value) + 2 for value in values)
-            if len(col[col_key]) + 2 > col_wid:
-                col_wid = len(col[col_key]) + 2
-            widths.append([col_key, col_wid])
-        template = ""
-        for col in widths:
-            if template == "":
-                template = "{}{}:{}{}".format("{", col[0], col[1], "}")
-            else:
-                template = "{}{}{}:{}{}".format(
-                    template,
-                    "{",
-                    col[0],
-                    col[1],
-                    "}",
-                )
-        return template
+            for key, name in col.items():
+                columns[key] = name
+
+        # Calculate max width for each column
+        col_widths = {}
+        for key, name in columns.items():
+            max_width = len(name)
+            for row in data:
+                if key in row:
+                    value_len = len(str(row[key]))
+                    if value_len > max_width:
+                        max_width = value_len
+            col_widths[key] = max_width
+
+        # Build the format string
+        format_parts = []
+        for key in columns.keys():
+            format_parts.append(f"{{{key}:<{col_widths[key]}}}")
+
+        return "  ".join(format_parts)
 
     @staticmethod
     def generate_header(header_map):
