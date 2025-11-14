@@ -490,59 +490,45 @@ class Keyman:
         object to get a fresh SAMLResponse repeatedly and refresh our AWS
         Credentials.
         """
-        session = None
-        retries = 0
         while True:
-            # If we have a session and it's valid take a nap
-            if session and session.is_valid:
-                self.log.debug("Credentials are still valid, sleeping")
-                time.sleep(60)
-                retries = 0
-                continue
-
             try:
                 session = self.start_session()
 
+                # Handle role selection if needed
                 if not self.handle_multiple_roles(session):
                     return 1
 
-                session.assume_role(self.config.screen)
+                # Write the credentials
+                session.write_credentials()
 
-            except requests.exceptions.ConnectionError:
-                self.log.warning("Connection error... will retry")
-                time.sleep(5)
-                retries += 1
-                if retries > 5:
-                    self.log.fatal("Too many connection errors")
-                    return 3
-                continue  # pragma: no cover
-            except (okta.UnknownError, aws.InvalidSaml):
-                self.log.error("API response invalid. Retrying...")
-                time.sleep(1)
-                retries += 1
-                if retries > 2:
-                    self.log.fatal("SAML failure. Please reauthenticate.")
+                if not self.config.reup:
+                    self.wrap_up(session)
+                    return None
+
+                self.log.info("Starting reup loop...")
+                self.log.info("Press Ctrl+C to exit")
+
+                # Calculate sleep time (90% of duration to refresh before expiry)
+                sleep_time = int(session.expiration.total_seconds() * 0.9)
+                while True:
+                    time.sleep(sleep_time)
+                    self.log.info("Refreshing AWS credentials...")
+                    session = self.start_session()
+                    session.write_credentials()
+
+            except KeyboardInterrupt:
+                if not self.config.reup:
+                    raise
+                self.log.info("\nExiting reup loop...")
+                return None
+            except (botocore.exceptions.BotoCoreError,
+                    aws.InvalidSaml,
+                    requests.exceptions.RequestException) as err:
+                self.log.error(f"Error during AWS auth: {err}")
+                if not self.config.reup:
                     return 1
-                continue  # pragma: no cover
-            except okta.ReauthNeeded as err:
-                msg = "Application-level MFA present; re-authenticating Okta"
-                self.log.warning(msg)
-                self.auth_okta(state_token=err.state_token)
-                continue
-            except botocore.exceptions.ProfileNotFound as err:
-                msg = (
-                    "There is likely an issue with your AWS_DEFAULT_PROFILE "
-                    "environment variable. An error occurred attempting to "
-                    "load the AWS profile specified. "
-                    "Error message: {}"
-                ).format(err)
-                self.log.fatal(msg)
-                return 4
-
-            if not self.config.reup:
-                return self.wrap_up(session)
-
-            self.log.info("Reup enabled, sleeping... 💤")
+                self.log.info("Will retry in 60 seconds...")
+                time.sleep(60)
 
     def wrap_up(self, session):
         """Execute any final steps when we're not in reup mode
