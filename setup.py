@@ -42,18 +42,15 @@ class PycodestyleCommand(Command):
 
     def run(self):
         """Execute pycodestyle check."""
-        # Don't import the pycodestyle module until now because setup.py needs
-        # to be able to install pycodestyle if its missing.
         import pycodestyle
-
+    
+        # Create a style guide and check the package
         style = pycodestyle.StyleGuide()
         report = style.check_files([PACKAGE])
-        if report.total_errors:
-            sys.exit(
-                "ERROR: pycodestyle failed with {} errors".format(
-                    report.total_errors,
-                ),
-            )
+    
+        # Exit with error if any issues found
+        if report.get_count() > 0:
+            sys.exit(f"ERROR: Pycodestyle failed with {report.get_count()} errors")
 
 
 class PyflakesCommand(Command):
