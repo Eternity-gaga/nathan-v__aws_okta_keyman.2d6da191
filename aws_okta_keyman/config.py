@@ -208,186 +208,104 @@ class Config:
     def optional_args(optional_args):
         """Define the always-optional arguments."""
         optional_args.add_argument(
-            "-u",
-            "--username",
-            type=str,
-            help=(
-                "Okta Login Name - either "
-                "bob@foobar.com, or just bob works too,"
-                " depending on your organization "
-                "settings. Will use the current user if "
-                "not specified."
-            ),
-        )
-        optional_args.add_argument(
             "-a",
-            "--appid",
+            "--accounts",
             type=str,
-            help=(
-                'The "redirect link" Application ID  - '
-                "this can be found by mousing over the "
-                "application in Okta's Web UI. See "
-                "details below for more help."
-            ),
-        )
-        optional_args.add_argument(
-            "-V",
-            "--version",
-            action="version",
-            version=__version__,
-        )
-        optional_args.add_argument(
-            "-D",
-            "--debug",
-            action="store_true",
-            help=(
-                "Enable DEBUG logging - note, this is "
-                "extremely verbose and exposes "
-                "credentials on the screen so be "
-                "careful here!"
-            ),
-            default=False,
+            help="AWS Account Configurations (YAML string)",
         )
         optional_args.add_argument(
             "-r",
             "--reup",
             action="store_true",
-            help=("Automatically re-up the AWS creds " "before they expire."),
-            default=0,
+            help="Re-up session if within 5 minutes of expiry",
         )
         optional_args.add_argument(
             "-d",
+            "--debug",
+            action="store_true",
+            help="Enable debug logging",
+        )
+        optional_args.add_argument(
+            "-f",
             "--duo_factor",
             type=str,
-            help=(
-                "Duo Auth preferred MFA factor. "
-                "This prevents getting prompted each "
-                "time Keyman is run."
-            ),
-            default=None,
-            choices=["web", "push", "call", "passcode"],
+            help="Duo factor to use (push, passcode, sms, phone)",
         )
         optional_args.add_argument(
             "-n",
             "--name",
             type=str,
-            help="AWS Profile Name",
-            default="default",
+            help="Name of this configuration (default: default)",
+        )
+        optional_args.add_argument(
+            "--oktapreview",
+            action="store_true",
+            help="Use oktapreview domain instead of okta",
+        )
+        optional_args.add_argument(
+            "--password_cache",
+            action="store_true",
+            help="Cache the Okta password in the system keyring",
+        )
+        optional_args.add_argument(
+            "--password_reset",
+            action="store_true",
+            help="Reset the cached Okta password",
         )
         optional_args.add_argument(
             "-c",
-            "--config",
-            type=str,
-            help="Config File path",
-        )
-        optional_args.add_argument(
-            "-w",
-            "--writepath",
-            type=str,
-            help="Full config file path to write to",
-            default="~/.config/aws_okta_keyman.yml",
-        )
-        optional_args.add_argument(
-            "-p",
-            "--oktapreview",
-            action="store_true",
-            help=(
-                "Use oktapreview domain. This is "
-                "useful for testing outside of your "
-                "production Okta organization."
-            ),
-            default=False,
-        )
-        optional_args.add_argument(
-            "-P",
-            "--password_cache",
-            action="store_true",
-            help=("Use OS keyring to cache your password."),
-            default=False,
-        )
-        optional_args.add_argument(
-            "-R",
-            "--password_reset",
-            action="store_true",
-            help=(
-                "Reset your password in the cache. "
-                "Use this to update the cached password"
-                " if it has changed or is incorrect."
-            ),
-            default=False,
-        )
-        optional_args.add_argument(
-            "-C",
             "--command",
             type=str,
-            help=(
-                "Command to run with the requested "
-                "AWS keys provided as environment "
-                "variables."
-            ),
+            help="Command to run with the AWS credentials",
         )
         optional_args.add_argument(
             "-s",
             "--screen",
             action="store_true",
-            help=(
-                "Print the retrieved key "
-                "only and do not write to the AWS "
-                "credentials file."
-            ),
-            default=False,
+            help="Show the Okta login screen",
         )
         optional_args.add_argument(
-            "-re",
             "--region",
             type=str,
-            help=("AWS region to use for calls. " "Required for GovCloud."),
+            help="AWS region to connect to (default: us-east-1)",
         )
         optional_args.add_argument(
-            "-du",
             "--duration",
             type=int,
-            help=(
-                "AWS API Key duration to request. "
-                "If the supplied value is rejected "
-                "by AWS the default of 3600s (one "
-                "hour) will be used."
-            ),
-            default=None,
+            help="Duration in seconds for AWS session (900-43200)",
         )
         optional_args.add_argument(
-            "-co",
             "--console",
             action="store_true",
-            help=(
-                "Output AWS Console URLs to log in "
-                "and use the web console with the "
-                "selected role.."
-            ),
-            default=False,
+            help="Open the AWS console in a browser",
         )
         optional_args.add_argument(
-            "-U",
+            "-u",
             "--update",
             action="store_true",
-            help=(
-                "Check installed Keyman version "
-                "against latest version in pip and "
-                "update if the pip version is newer."
-            ),
-            default=False,
+            help="Check for updates",
         )
         optional_args.add_argument(
-            "-ac",
             "--account",
             type=str,
-            help=("AWS account if multiple options. "),
-        ),
+            help="AWS account to use",
+        )
         optional_args.add_argument(
-            "-ro",
             "--role",
             type=str,
-            help=("AWS role if multiple options. "),
+            help="AWS role to assume",
+        )
+        optional_args.add_argument(
+            "-w",
+            "--writepath",
+            type=str,
+            help="Write out a config file to this path",
+        )
+        optional_args.add_argument(
+            "-C",
+            "--config",
+            type=str,
+            help="Path to config file",
         )
 
     @staticmethod
