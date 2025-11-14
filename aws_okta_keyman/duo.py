@@ -118,9 +118,9 @@ class Duo:
             transaction_id = self.get_txid(sid, "Phone+Call")
         elif self.factor == "passcode":
             if passcode:
-                transaction_id = self.get_txid(sid, "Passcode", passcode)
-            else:
                 raise Exception("Cannot use passcode without one provided")
+            else:
+                transaction_id = self.get_txid(sid, "Passcode", passcode)
         elif self.factor == "push":
             transaction_id = self.get_txid(sid, "Duo+Push")
         else:
