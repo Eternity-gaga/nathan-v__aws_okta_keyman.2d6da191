@@ -175,7 +175,7 @@ class Session:
                 "%Y-%m-%d %H:%M:%S+00:00",
             )
 
-            return (now + offset) < expir
+            return (now - offset) < expir
         except (ValueError, TypeError):
             return False
 
@@ -232,7 +232,6 @@ class Session:
         if self.role is None:
             if len(self.assertion.roles()) > 1:
                 raise MultipleRoles
-            self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
 
@@ -244,11 +243,6 @@ class Session:
                 DurationSeconds=self.duration,
             )
         except botocore.exceptions.ClientError:
-            # Try again with the default duration
-            msg = (
-                "Error assuming session with duration "
-                "{}. Retrying with 3600.".format(self.duration)
-            )
             LOG.warning(msg)
             session = self.sts.assume_role_with_saml(
                 RoleArn=self.roles[self.role]["arn"],
@@ -329,16 +323,10 @@ class Session:
 
     def export_creds_to_var_string(self):
         """Export the current credentials as environment vaiables"""
-        var_string = (
-            "export AWS_ACCESS_KEY_ID={}; "
-            "export AWS_SECRET_ACCESS_KEY={}; "
-            "export AWS_SESSION_TOKEN={};"
-        ).format(
-            self.creds["AccessKeyId"],
-            self.creds["SecretAccessKey"],
-            self.creds["SessionToken"],
-        )
-        return var_string
+        export_str = f'export AWS_ACCESS_KEY_ID="{self.creds["AccessKeyId"]}"\n'
+        export_str += f'export AWS_SECRET_ACCESS_KEY="{self.creds["SecretAccessKey"]}"\n'
+        export_str += f'export AWS_SESSION_TOKEN="{self.creds["SessionToken"]}"'
+        return export_str
 
     def account_ids_to_names(self, roles):
         """Turn account IDs into user-friendly names
