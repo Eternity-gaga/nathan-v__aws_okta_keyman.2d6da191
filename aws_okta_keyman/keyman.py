@@ -500,45 +500,6 @@ class Keyman:
                 retries = 0
                 continue
 
-            try:
-                session = self.start_session()
-
-                if not self.handle_multiple_roles(session):
-                    return 1
-
-                session.assume_role(self.config.screen)
-
-            except requests.exceptions.ConnectionError:
-                self.log.warning("Connection error... will retry")
-                time.sleep(5)
-                retries += 1
-                if retries > 5:
-                    self.log.fatal("Too many connection errors")
-                    return 3
-                continue  # pragma: no cover
-            except (okta.UnknownError, aws.InvalidSaml):
-                self.log.error("API response invalid. Retrying...")
-                time.sleep(1)
-                retries += 1
-                if retries > 2:
-                    self.log.fatal("SAML failure. Please reauthenticate.")
-                    return 1
-                continue  # pragma: no cover
-            except okta.ReauthNeeded as err:
-                msg = "Application-level MFA present; re-authenticating Okta"
-                self.log.warning(msg)
-                self.auth_okta(state_token=err.state_token)
-                continue
-            except botocore.exceptions.ProfileNotFound as err:
-                msg = (
-                    "There is likely an issue with your AWS_DEFAULT_PROFILE "
-                    "environment variable. An error occurred attempting to "
-                    "load the AWS profile specified. "
-                    "Error message: {}"
-                ).format(err)
-                self.log.fatal(msg)
-                return 4
-
             if not self.config.reup:
                 return self.wrap_up(session)
 
