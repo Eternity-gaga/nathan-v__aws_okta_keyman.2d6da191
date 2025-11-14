@@ -171,37 +171,6 @@ class Duo:
 
         return sid
 
-    def get_txid(self, sid, factor, passcode=None):
-        """Get Duo transaction ID
-
-        Args:
-            sid: String Duo session ID
-            factor: String to tell Duo which factor to use
-            passcode: OTP passcode string
-
-        Returns:
-            String Duo transaction ID
-        """
-        url = "https://{}/frame/prompt".format(self.details["host"])
-        self.session.headers = {
-            "Origin": "https://{}".format(self.details["host"]),
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-Requested-With": "XMLHttpRequest",
-        }
-
-        params = ("sid={}&device=phone1&" "factor={}&out_of_date=False").format(
-            sid,
-            factor,
-        )
-
-        if passcode:
-            params = f"{params}&passcode={passcode}"
-
-        url = f"{url}?{params}"
-
-        ret = self.session.post(url)
-        return ret.json()["response"]["txid"]
-
     def get_status(self, transaction_id, sid):
         """Get Duo auth status
 
