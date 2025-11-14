@@ -411,10 +411,6 @@ class Config:
         """Parse a configuration file and set the variables from it."""
         config = self.read_yaml(filename, raise_on_error=True)
 
-        for key, value in config.items():
-            if not getattr(self, key):  # Only overwrite None not args
-                setattr(self, key, value)
-
     def write_config(self):
         """Use provided arguments and existing config to write an updated
         config file.
