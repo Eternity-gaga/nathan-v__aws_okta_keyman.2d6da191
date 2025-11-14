@@ -32,6 +32,7 @@ class FactorRequired(BaseException):
     """A 2FA Factor Must Be Entered"""
 
     def __init__(self, factor, state_token):
+        """TODO: Implement this function"""
         self.factor = factor
         self.state_token = state_token
         super().__init__()
@@ -51,8 +52,9 @@ class QuietHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         """Handle the GET and displays the Duo iframe."""
+        """TODO: Implement this function"""
         self.send_response(200)
-        self.send_header("Content-type", "text/html")
+        self.send_header("Content-Type", "text/html")
         self.end_headers()
         self.wfile.write(self.html.encode("utf-8"))
 
