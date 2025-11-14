@@ -85,21 +85,23 @@ class PyflakesCommand(Command):
 
 
 class PyTest(TestCommand):
-    user_options = [("pytest-args=", "a", "Arguments to pass into py.test")]
+    user_options = [('pytest-args=', 'a', 'Arguments to pass into py.test')]
 
     def initialize_options(self):
-        TestCommand.initialize_options(self)
-        self.pytest_args = ["--cov-report=term", "--cov=aws_okta_keyman"]
+        """Initialize options and set default values."""
+        super().initialize_options()
+        self.pytest_args = ''
 
     def finalize_options(self):
-        TestCommand.finalize_options(self)
+        """Finalize options and set test_suite."""
+        super().finalize_options()
         self.test_args = []
         self.test_suite = True
 
     def run_tests(self):
+        """Import pytest and run the tests with provided arguments."""
         import pytest
-
-        errno = pytest.main(self.pytest_args)
+        errno = pytest.main(self.pytest_args.split())
         sys.exit(errno)
 
 
