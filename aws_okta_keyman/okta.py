@@ -594,9 +594,6 @@ class Okta:
         }
 
         accounts = []
-        for key, val in aws_list.items():
-            appid = val.split("/", 5)[5]
-            accounts.append({"name": key, "appid": appid})
         return accounts
 
     def mfa_callback(self, auth, verification, state_token):
