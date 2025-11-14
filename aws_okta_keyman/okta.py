@@ -134,24 +134,16 @@ class Okta:
             "User-Agent": f"aws_okta_keyman/{__version__}",
             "Content-Type": "application/json",
         }
-
-        if path.startswith("http"):
-            url = path
+    
+        url = f"{self.base_url}/api/v1{path}"
+    
+        if data:
+            response = self.session.post(url, json=data, headers=headers)
         else:
-            url = f"{self.base_url}/api/v1{path}"
-
-        resp = self.session.post(
-            url=url,
-            headers=headers,
-            json=data,
-            allow_redirects=False,
-            cookies={"sid": self.session_token},
-        )
-
-        resp.raise_for_status()
-        resp_obj = resp.json()
-        LOG.debug(resp_obj)
-        return resp_obj
+            response = self.session.get(url, headers=headers)
+    
+        response.raise_for_status()
+        return response.json()
 
     def set_token(self, ret):
         """Parse an authentication response, get a long-lived token, store it
