@@ -28,8 +28,7 @@ DIR = os.path.dirname(os.path.realpath(__file__))
 
 class PycodestyleCommand(Command):
     """Pycodestyle check."""
-
-    description = "Pycodestyle Lint Checks"
+    description = 'Pycodestyle Lint Checks'
     user_options: List[Tuple[str]] = []
 
     def initialize_options(self):
@@ -42,18 +41,12 @@ class PycodestyleCommand(Command):
 
     def run(self):
         """Execute pycodestyle check."""
-        # Don't import the pycodestyle module until now because setup.py needs
-        # to be able to install pycodestyle if its missing.
         import pycodestyle
-
+        
         style = pycodestyle.StyleGuide()
         report = style.check_files([PACKAGE])
-        if report.total_errors:
-            sys.exit(
-                "ERROR: pycodestyle failed with {} errors".format(
-                    report.total_errors,
-                ),
-            )
+        if report.total_errors > 0:
+            sys.exit(f"ERROR: Pycodestyle failed with {report.total_errors} errors")
 
 
 class PyflakesCommand(Command):
