@@ -55,18 +55,22 @@ class Credentials:
 
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
-        config = configparser.ConfigParser(interpolation=None)
-        try:
-            config.read_file(open(self.filename))
-        except OSError:
-            LOG.debug(f"Unable to open {self.filename}")
-
+        config = configparser.ConfigParser()
+    
+        # Read existing config if file exists
+        if os.path.exists(self.filename):
+            config.read(self.filename)
+    
+        # Add or update the profile section
         if not config.has_section(name):
             config.add_section(name)
-
-        [(config.set(name, k, v)) for k, v in profile.items()]
-        with open(self.filename, "w+") as configfile:
-            os.chmod(self.filename, 0o600)
+    
+        for key, value in profile.items():
+            config.set(name, key, value)
+    
+        # Write the updated config back to file with secure permissions
+        with open(self.filename, 'w') as configfile:
+            os.chmod(self.filename, 0o600)  # Set permissions to owner RW only
             config.write(configfile)
 
     def add_profile(self, name, region, creds):
@@ -124,14 +128,6 @@ class Session:
         boto_logger = logging.getLogger("botocore")
         boto_logger.setLevel(logging.WARNING)
 
-        if not os.path.exists(cred_dir):
-            LOG.info(
-                "Creating missing AWS Credentials dir {dir} 📁".format(
-                    dir=cred_dir,
-                ),
-            )
-            os.makedirs(cred_dir)
-
         self.profile = profile
         self.region = region
         boto3.setup_default_session()
@@ -148,10 +144,6 @@ class Session:
         }
         self.session_token = None
         self.role = role
-        if session_duration:
-            self.duration = session_duration
-        else:
-            self.duration = 3600
         self.available_roles()
 
     @property
@@ -229,10 +221,6 @@ class Session:
         and get back a set of temporary credentials. These are written out to
         disk and can be used for an hour before they need to be replaced.
         """
-        if self.role is None:
-            if len(self.assertion.roles()) > 1:
-                raise MultipleRoles
-            self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
 
@@ -266,21 +254,7 @@ class Session:
 
     def _write(self):
         """Write out our secrets to the Credentials object."""
-        self.writer.add_profile(
-            name=self.profile,
-            region=self.region,
-            creds=self.creds,
-        )
-        LOG.info(
-            "Current time is {time}".format(
-                time=datetime.datetime.utcnow(),
-            ),
-        )
-        LOG.info(
-            "Session expires at {time} ⏳".format(
-                time=self.creds["Expiration"],
-            ),
-        )
+        self.writer.add_profile(self.profile, self.region, self.creds)
 
     def _print_creds(self):
         """Print out the retrieved credentials to the screen"""
@@ -348,15 +322,6 @@ class Session:
 
         Returns: Dict of account names and role names for user selection
         """
-        try:
-            accounts = self.get_account_name_map()
-        except Exception:
-            msg = (
-                "Error retrieving AWS account name/ID map. "
-                "Falling back to just account IDs"
-            )
-            LOG.warning(msg)
-            return roles
         for role in roles:
             role["account"] = accounts[role["account"]]
         LOG.debug(f"AWS roles with friendly names: {accounts}")
