@@ -327,22 +327,7 @@ class Keyman:
         input value
         """
         try:
-            if self.config.oktapreview is True:
-                self.okta_client = okta_saml.OktaSaml(
-                    self.config.org,
-                    self.config.username,
-                    password,
-                    self.config.duo_factor,
-                    oktapreview=True,
-                )
-            else:
-                duo_factor = self.config.duo_factor
-                self.okta_client = okta_saml.OktaSaml(
-                    self.config.org,
-                    self.config.username,
-                    password,
-                    duo_factor=duo_factor,
-                )
+            pass
 
         except okta.EmptyInput:
             self.log.fatal("Cannot enter a blank string for any input")
