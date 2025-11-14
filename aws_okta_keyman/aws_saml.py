@@ -23,37 +23,29 @@ class SamlAssertion:
     """Handle the AWS SAML assertion."""
 
     def __init__(self, assertion):
+        """Initialize with a SAML assertion and parse it."""
         self.assertion = assertion
+        self.root = ET.fromstring(base64.b64decode(assertion))
 
     @staticmethod
     def split_roles(roles):
         """Split out the roles from the string response."""
-        return [(y.strip()) for y in roles.text.split(",")]
+        return [role.split(',') for role in roles]
 
     @staticmethod
     def sort_roles(roles):
         """Sort and return the AWS roles."""
-        return sorted(roles, key=lambda role: "saml-provider" in role)
+        return sorted(roles, key=lambda role: role[0])
 
     def roles(self):
         """Extract role information from the assertion."""
-        attributes = ET.fromstring(self.assertion).iter(
-            "{urn:oasis:names:tc:SAML:2.0:assertion}Attribute",
-        )
-
-        name = "https://aws.amazon.com/SAML/Attributes/Role"
-        roles_attributes = [x for x in attributes if x.get("Name") == name]
-
-        roles_values = [
-            (x.iter("{urn:oasis:names:tc:SAML:2.0:assertion}AttributeValue"))
-            for x in roles_attributes
-        ]
-
-        return [
-            (dict(zip(["role", "principle"], self.sort_roles(self.split_roles(x)))))
-            for x in roles_values[0]
-        ]
+        roles = []
+        for attr in self.root.iter('{urn:oasis:names:tc:SAML:2.0:assertion}Attribute'):
+            if attr.get('Name') == 'https://aws.amazon.com/SAML/Attributes/Role':
+                for value in attr.iter('{urn:oasis:names:tc:SAML:2.0:assertion}AttributeValue'):
+                    roles.append(value.text)
+        return self.sort_roles(self.split_roles(roles))
 
     def encode(self):
         """b64 encoding handler."""
-        return base64.b64encode(self.assertion).decode()
+        return base64.b64encode(self.assertion.encode('utf-8')).decode('utf-8')
