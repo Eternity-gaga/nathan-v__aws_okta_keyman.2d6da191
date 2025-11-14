@@ -241,7 +241,6 @@ class Keyman:
             if result == 0:
                 self.log.info("AWS Okta Keyman updated.")
             else:
-                msg = "Error updating Keyman. Please try updating manually."
                 self.log.warning(msg)
         else:
             self.log.info("Keyman is up to date")
