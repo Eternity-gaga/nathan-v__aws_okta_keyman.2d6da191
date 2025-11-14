@@ -175,7 +175,7 @@ class Session:
                 "%Y-%m-%d %H:%M:%S+00:00",
             )
 
-            return (now + offset) < expir
+            return (now - offset) < expir
         except (ValueError, TypeError):
             return False
 
@@ -201,11 +201,6 @@ class Session:
             )
             if first_account == "":
                 first_account = account
-            elif first_account != account:
-                multiple_accounts = True
-
-        if multiple_accounts:
-            formatted_roles = self.account_ids_to_names(formatted_roles)
 
         formatted_roles = sorted(
             formatted_roles,
