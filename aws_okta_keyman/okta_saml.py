@@ -74,13 +74,26 @@ class OktaSaml(okta.Okta):
 
         Returns: String state token
         """
-        # Find the token
-        match = re.search("var stateToken = \\'(.{,50})\\'", str(html))
-
-        # Clean it up (result like '00n-DFVdfv-dgfhjgndfdfBVFV')
-        token = match.group(1).replace("\\\\x2D", "-")
-        token = token.replace("\\x2D", "-")
-        return token
+        soup = BeautifulSoup(html, "html.parser")
+    
+        # First try to find in JavaScript variable
+        for script in soup.find_all("script"):
+            if script.string:
+                match = re.search(r"var\s+stateToken\s*=\s*['\"]([^'\"]+)['\"]", script.string)
+                if match:
+                    return match.group(1)
+    
+        # Then try input field
+        state_input = soup.find("input", {"name": "stateToken"})
+        if state_input and state_input.get("value"):
+            return state_input.get("value")
+    
+        # Finally try data attribute
+        state_div = soup.find("div", {"data-state-token": True})
+        if state_div:
+            return state_div.get("data-state-token")
+    
+        raise AttributeError("State token not found in HTML")
 
     def get_assertion(self, appid):
         """Call Okta and get the assertion.
