@@ -308,19 +308,22 @@ class Keyman:
         """If we have no Duo factor but are using Duo MFA the user needs to
         select a preferred factor so we can move ahead with Duo
         """
-        msg = "No Duo Auth factor specified; please select one:"
-        self.log.warning(msg)
-
-        factors = [
-            {"name": "📲 Duo Push", "factor": "push"},
-            {"name": "📟 OTP Passcode", "factor": "passcode"},
-            {"name": "📞 Phone call", "factor": "call"},
-        ]
-        header = [{"name": "Duo Factor"}]
-        duo_factor_index = self.selector_menu(factors, header)
-        msg = "Using factor: {}".format(factors[duo_factor_index]["name"])
-        self.log.info(msg)
-        return factors[duo_factor_index]["factor"]
+        self.log.warning("No Duo factor specified; please select one")
+    
+        # Get available factors from Okta client
+        factors = self.okta_client.get_duo_factors()
+    
+        # Format factors for selection menu
+        factor_data = [{"factor": f} for f in factors]
+        header = [{"factor": "Available Duo Factors"}]
+    
+        # Present selection menu to user
+        selection = self.selector_menu(factor_data, header)
+    
+        # Return selected factor
+        selected_factor = factors[selection]
+        self.log.info(f"Using Duo factor: {selected_factor}")
+        return selected_factor
 
     def init_okta(self, password):
         """Initialize the Okta client or exit if the client received an empty
