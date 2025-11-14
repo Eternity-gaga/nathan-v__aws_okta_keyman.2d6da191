@@ -55,18 +55,22 @@ class Credentials:
 
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
-        config = configparser.ConfigParser(interpolation=None)
-        try:
-            config.read_file(open(self.filename))
-        except OSError:
-            LOG.debug(f"Unable to open {self.filename}")
-
+        config = configparser.ConfigParser()
+    
+        # Read existing config if file exists
+        if os.path.exists(self.filename):
+            config.read(self.filename)
+    
+        # Add or update the profile section
         if not config.has_section(name):
             config.add_section(name)
-
-        [(config.set(name, k, v)) for k, v in profile.items()]
-        with open(self.filename, "w+") as configfile:
-            os.chmod(self.filename, 0o600)
+    
+        for key, value in profile.items():
+            config.set(name, key, value)
+    
+        # Write the updated config back to file with secure permissions
+        with open(self.filename, 'w') as configfile:
+            os.chmod(self.filename, 0o600)  # Set permissions to owner RW only
             config.write(configfile)
 
     def add_profile(self, name, region, creds):
@@ -161,23 +165,9 @@ class Session:
         Returns:
             Bool
         """
-        # Consider the tokens expired when they have 10m left
-        try:
-            msg = "Session Expiration: {}  // Now: {}".format(
-                self.creds["Expiration"],
-                datetime.datetime.utcnow(),
-            )
-            LOG.debug(msg)
-            offset = datetime.timedelta(seconds=600)
-            now = datetime.datetime.utcnow()
-            expir = datetime.datetime.strptime(
-                str(self.creds["Expiration"]),
-                "%Y-%m-%d %H:%M:%S+00:00",
-            )
-
-            return (now + offset) < expir
-        except (ValueError, TypeError):
+        if not self.creds["Expiration"]:
             return False
+        return datetime.datetime.utcnow() < self.creds["Expiration"]
 
     def available_roles(self):
         """Return the roles available from AWS.
@@ -188,21 +178,6 @@ class Session:
         multiple_accounts = False
         first_account = ""
         formatted_roles = []
-        for role in self.assertion.roles():
-            account = role["role"].split(":")[4]
-            role_name = role["role"].split(":")[5].split("/")[1]
-            formatted_roles.append(
-                {
-                    "account": account,
-                    "role_name": role_name,
-                    "arn": role["role"],
-                    "principle": role["principle"],
-                },
-            )
-            if first_account == "":
-                first_account = account
-            elif first_account != account:
-                multiple_accounts = True
 
         if multiple_accounts:
             formatted_roles = self.account_ids_to_names(formatted_roles)
@@ -266,21 +241,7 @@ class Session:
 
     def _write(self):
         """Write out our secrets to the Credentials object."""
-        self.writer.add_profile(
-            name=self.profile,
-            region=self.region,
-            creds=self.creds,
-        )
-        LOG.info(
-            "Current time is {time}".format(
-                time=datetime.datetime.utcnow(),
-            ),
-        )
-        LOG.info(
-            "Session expires at {time} ⏳".format(
-                time=self.creds["Expiration"],
-            ),
-        )
+        self.writer.add_profile(self.profile, self.region, self.creds)
 
     def _print_creds(self):
         """Print out the retrieved credentials to the screen"""
@@ -301,31 +262,29 @@ class Session:
 
         Returns: string URL for console login
         """
-        creds = {
+        session_json = {
             "sessionId": self.creds["AccessKeyId"],
             "sessionKey": self.creds["SecretAccessKey"],
-            "sessionToken": self.creds["SessionToken"],
+            "sessionToken": self.creds["SessionToken"]
         }
-
-        params = {
-            "Action": "getSigninToken",
-            "SessionDuration": self.duration,
-            "Session": json.dumps(creds),
-        }
-
-        token_url = "https://signin.aws.amazon.com/federation"
-        resp = requests.get(token_url, params=params)
-        token = resp.json()["SigninToken"]
-
-        console_url = "https%3A//console.aws.amazon.com/"
-        params = ("?Action=login&Issuer={}&Destination={}" "&SigninToken={}").format(
-            issuer,
-            console_url,
-            token,
+    
+        session_str = json.dumps(session_json)
+        session_param = f"Action=getSigninToken&Session={requests.utils.quote(session_str)}"
+        signin_url = f"https://signin.aws.amazon.com/federation?{session_param}"
+    
+        response = requests.get(signin_url)
+        response.raise_for_status()
+        signin_token = response.json()["SigninToken"]
+    
+        login_url = (
+            "https://signin.aws.amazon.com/federation"
+            f"?Action=login"
+            f"&Issuer={requests.utils.quote(issuer)}"
+            f"&Destination={requests.utils.quote('https://console.aws.amazon.com/')}"
+            f"&SigninToken={signin_token}"
         )
-
-        url = f"https://signin.aws.amazon.com/federation{params}"
-        return url
+    
+        return login_url
 
     def export_creds_to_var_string(self):
         """Export the current credentials as environment vaiables"""
