@@ -223,10 +223,6 @@ class Okta:
         Returns:
             True/False whether or not authentication was successful
         """
-        if not answer:
-            LOG.error("Answer cannot be blank")
-            return None
-
         valid = self.send_user_response(fid, state_token, answer, "answer")
         if valid:
             self.set_token(valid)
