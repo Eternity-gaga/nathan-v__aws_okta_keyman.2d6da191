@@ -51,15 +51,12 @@ class Credentials:
     """
 
     def __init__(self, filename):
-        self.filename = filename
+        """Initialize the Credentials object with the filename to use for storing AWS credentials"""
+        self.filename = os.path.expanduser(filename)
 
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
         config = configparser.ConfigParser(interpolation=None)
-        try:
-            config.read_file(open(self.filename))
-        except OSError:
-            LOG.debug(f"Unable to open {self.filename}")
 
         if not config.has_section(name):
             config.add_section(name)
@@ -163,13 +160,7 @@ class Session:
         """
         # Consider the tokens expired when they have 10m left
         try:
-            msg = "Session Expiration: {}  // Now: {}".format(
-                self.creds["Expiration"],
-                datetime.datetime.utcnow(),
-            )
             LOG.debug(msg)
-            offset = datetime.timedelta(seconds=600)
-            now = datetime.datetime.utcnow()
             expir = datetime.datetime.strptime(
                 str(self.creds["Expiration"]),
                 "%Y-%m-%d %H:%M:%S+00:00",
@@ -232,7 +223,6 @@ class Session:
         if self.role is None:
             if len(self.assertion.roles()) > 1:
                 raise MultipleRoles
-            self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
 
@@ -244,11 +234,6 @@ class Session:
                 DurationSeconds=self.duration,
             )
         except botocore.exceptions.ClientError:
-            # Try again with the default duration
-            msg = (
-                "Error assuming session with duration "
-                "{}. Retrying with 3600.".format(self.duration)
-            )
             LOG.warning(msg)
             session = self.sts.assume_role_with_saml(
                 RoleArn=self.roles[self.role]["arn"],
@@ -266,21 +251,7 @@ class Session:
 
     def _write(self):
         """Write out our secrets to the Credentials object."""
-        self.writer.add_profile(
-            name=self.profile,
-            region=self.region,
-            creds=self.creds,
-        )
-        LOG.info(
-            "Current time is {time}".format(
-                time=datetime.datetime.utcnow(),
-            ),
-        )
-        LOG.info(
-            "Session expires at {time} ⏳".format(
-                time=self.creds["Expiration"],
-            ),
-        )
+        self.writer.add_profile(self.profile, self.region, self.creds)
 
     def _print_creds(self):
         """Print out the retrieved credentials to the screen"""
