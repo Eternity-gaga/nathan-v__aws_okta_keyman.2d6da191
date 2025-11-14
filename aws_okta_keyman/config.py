@@ -132,27 +132,24 @@ class Config:
     @staticmethod
     def usage_epilog():
         """Epilog string for argparse."""
-        epilog = (
-            "** Application ID **\n"
-            "The ApplicationID is actually a two part piece of the redirect\n"
-            "URL that Okta uses when you are logged into the Web UI. If you\n"
-            "mouse over the appropriate Application and see a URL that looks\n"
-            " like this. \n"
-            "\n"
-            "\thttps://foobar.okta.com/home/amazon_aws/0oaciCSo1d8/123?...\n"
-            "\n"
-            'You would enter in "0oaciCSo1d8/123" as your Application ID.\n'
-            "\n"
-            "** Configuration File **\n"
-            "AWS Okta Keyman can use a config file to pre-configure most of\n"
-            "the settings needed for execution. The default location is \n"
-            "'~/.config/aws_okta_keyman.yml' on Linux/Mac or for Windows \n"
-            "it is '$USERPROFILE\\.config\\aws_okta_keyman.yml'\n\n"
-            "To set up a basic config you can start aws_okta_keyman with "
-            "the sole argument \nof config and it will prompt you for the"
-            "basic config settings needed to get started\n"
-        )
-        return epilog
+        return """
+    Config file is stored in ~/.config/aws_okta_keyman.yml by default.
+
+    Examples:
+      # Basic usage with command line args
+      aws_okta_keyman -o myorg -u myuser -a 0oaciCSo1d8/123
+
+      # Write current args to config file
+      aws_okta_keyman -o myorg -u myuser -w
+
+      # Use a config file
+      aws_okta_keyman -c /path/to/config.yml
+
+    App ID Help:
+      The App ID can be found in Okta by mousing over your AWS application.
+      The URL will look like: https://myorg.okta.com/home/amazon_aws/0oaciCSo1d8/123
+      The App ID is the part after /home/amazon_aws/ (0oaciCSo1d8/123 in this example)
+    """
 
     def parse_args(self, main_required=True):
         """Return a configured ArgumentParser for the CLI options."""
