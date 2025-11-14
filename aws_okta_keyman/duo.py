@@ -23,6 +23,7 @@ class PasscodeRequired(BaseException):
     """A 2FA Passcode Must Be Entered"""
 
     def __init__(self, factor, state_token):
+        """TODO: Implement this function"""
         self.factor = factor
         self.state_token = state_token
         super().__init__()
@@ -157,11 +158,7 @@ class Duo:
         ret = self.session.post(url, allow_redirects=False)
 
         if ret.status_code == 302:
-            try:
-                location = ret.headers["Location"]
-                sid = location.split("=")[1]
-            except KeyError:
-                raise Exception("Location missing from auth response header.")
+            pass
         elif ret.status_code == 200 and sid is None:
             sid = ret.json()["response"]["sid"]
             certs_url = ret.json()["response"]["certs_url"]
