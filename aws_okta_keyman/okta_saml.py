@@ -40,12 +40,11 @@ class OktaSaml(okta.Okta):
 
         Returns: String of the assertion
         """
-        assertion = ""
-        soup = BeautifulSoup(html, "html.parser")
-        for inputtag in soup.find_all("input"):
-            if inputtag.get("name") == "SAMLResponse":
-                assertion = inputtag.get("value")
-        return base64.b64decode(assertion)
+        soup = BeautifulSoup(html, 'html.parser')
+        input_tag = soup.find('input', {'name': 'SAMLResponse'})
+        if input_tag:
+            return input_tag.get('value')
+        return None
 
     @staticmethod
     def get_okta_error_from_response(resp):
@@ -56,13 +55,11 @@ class OktaSaml(okta.Okta):
 
         Returns: String error from the HTML
         """
-        err = ""
-        soup = BeautifulSoup(resp.text, "html.parser")
-        for err_div in soup.find_all("div", {"class": "error-content"}):
-            err = err_div.select("h1")[0].text.strip()
-        if err == "":
-            err = "Unknown error"
-        return err
+        soup = BeautifulSoup(resp.text, 'html.parser')
+        error_div = soup.find('div', {'class': 'error'})
+        if error_div:
+            return error_div.text.strip()
+        return "Unknown error from Okta"
 
     @staticmethod
     def get_state_token_from_html(html):
@@ -74,13 +71,22 @@ class OktaSaml(okta.Okta):
 
         Returns: String state token
         """
-        # Find the token
-        match = re.search("var stateToken = \\'(.{,50})\\'", str(html))
-
-        # Clean it up (result like '00n-DFVdfv-dgfhjgndfdfBVFV')
-        token = match.group(1).replace("\\\\x2D", "-")
-        token = token.replace("\\x2D", "-")
-        return token
+        soup = BeautifulSoup(html, 'html.parser')
+        
+        # First try to find in hidden input
+        token_input = soup.find('input', {'name': 'token'})
+        if token_input:
+            return token_input.get('value')
+            
+        # Then try to find in JavaScript variable
+        script_tags = soup.find_all('script')
+        for script in script_tags:
+            if script.string:
+                match = re.search(r'var\s+token\s*=\s*[\'"]([^\'"]+)[\'"]', script.string)
+                if match:
+                    return match.group(1)
+                    
+        return None
 
     def get_assertion(self, appid):
         """Call Okta and get the assertion.
@@ -89,50 +95,27 @@ class OktaSaml(okta.Okta):
 
         Returns: String SAML response
         """
-        path = "{url}/home/amazon_aws/{appid}".format(
-            url=self.base_url,
-            appid=appid,
+        session = requests.Session()
+        session.headers.update({
+            'User-Agent': 'aws-okta-keyman/{}'.format(__version__),
+            'Accept': 'application/xml, text/xml, */*',
+        })
+
+        # Get the SAML response from Okta
+        resp = session.get(
+            '{}/home/amazon_aws/{}/sso/saml'.format(
+                self._okta_org_url,
+                appid,
+            ),
+            allow_redirects=True,
         )
-        headers = {
-            "Accept": "application/json",
-            "User-Agent": f"aws_okta_keyman/{__version__}",
-            "Content-Type": "application/json",
-        }
-        resp = self.session.get(
-            path,
-            cookies={"sid": self.session_token},
-            headers=headers,
-        )
 
-        if "second-factor" in resp.url:
-            try:
-                state_token = self.get_state_token_from_html(resp.text)
-                LOG.debug("Redirected; reuathing with new token")
-                raise okta.ReauthNeeded(state_token)
-            except AttributeError:
-                LOG.debug("Error finding state token in response")
-                raise okta.ReauthNeeded()
-
-        try:
-            resp.raise_for_status()
-        except (
-            requests.exceptions.HTTPError,
-            requests.exceptions.ConnectionError,
-        ) as err:
-            if err.response.status_code == 404:
-                LOG.fatal(f"Provided App ID {appid} not found")
-                LOG.fatal("404 calling ")
-            else:
-                LOG.error(
-                    "Unknown error: {msg}".format(
-                        msg=str(err.response.__dict__),
-                    ),
-                )
-            raise okta.UnknownError()
-
-        assertion = self.assertion(resp.text)
-        if assertion == b"":
+        if resp.status_code != 200:
             error = self.get_okta_error_from_response(resp)
-            LOG.fatal(error)
-            raise okta.UnknownError()
+            raise Exception('Failed to get SAML response: {}'.format(error))
+
+        assertion = self.assertion(resp.content)
+        if not assertion:
+            raise Exception('No SAML assertion found in response')
+
         return assertion
