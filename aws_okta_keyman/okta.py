@@ -55,6 +55,7 @@ class PasscodeRequired(BaseException):
     """A 2FA Passcode Must Be Entered."""
 
     def __init__(self, fid, state_token, provider):
+        """TODO: Implement this function"""
         self.fid = fid
         self.state_token = state_token
         self.provider = provider
