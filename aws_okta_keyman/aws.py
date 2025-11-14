@@ -55,18 +55,22 @@ class Credentials:
 
     def _add_profile(self, name, profile):
         """Do all the heavy lifting to write the profile out to disk."""
-        config = configparser.ConfigParser(interpolation=None)
-        try:
-            config.read_file(open(self.filename))
-        except OSError:
-            LOG.debug(f"Unable to open {self.filename}")
-
+        config = configparser.ConfigParser()
+    
+        # Read existing config if file exists
+        if os.path.exists(self.filename):
+            config.read(self.filename)
+    
+        # Add or update the profile section
         if not config.has_section(name):
             config.add_section(name)
-
-        [(config.set(name, k, v)) for k, v in profile.items()]
-        with open(self.filename, "w+") as configfile:
-            os.chmod(self.filename, 0o600)
+    
+        for key, value in profile.items():
+            config.set(name, key, value)
+    
+        # Write the updated config back to file with secure permissions
+        with open(self.filename, 'w') as configfile:
+            os.chmod(self.filename, 0o600)  # Set permissions to owner RW only
             config.write(configfile)
 
     def add_profile(self, name, region, creds):
@@ -188,21 +192,6 @@ class Session:
         multiple_accounts = False
         first_account = ""
         formatted_roles = []
-        for role in self.assertion.roles():
-            account = role["role"].split(":")[4]
-            role_name = role["role"].split(":")[5].split("/")[1]
-            formatted_roles.append(
-                {
-                    "account": account,
-                    "role_name": role_name,
-                    "arn": role["role"],
-                    "principle": role["principle"],
-                },
-            )
-            if first_account == "":
-                first_account = account
-            elif first_account != account:
-                multiple_accounts = True
 
         if multiple_accounts:
             formatted_roles = self.account_ids_to_names(formatted_roles)
@@ -266,21 +255,7 @@ class Session:
 
     def _write(self):
         """Write out our secrets to the Credentials object."""
-        self.writer.add_profile(
-            name=self.profile,
-            region=self.region,
-            creds=self.creds,
-        )
-        LOG.info(
-            "Current time is {time}".format(
-                time=datetime.datetime.utcnow(),
-            ),
-        )
-        LOG.info(
-            "Session expires at {time} ⏳".format(
-                time=self.creds["Expiration"],
-            ),
-        )
+        self.writer.add_profile(self.profile, self.region, self.creds)
 
     def _print_creds(self):
         """Print out the retrieved credentials to the screen"""
