@@ -89,10 +89,6 @@ class OktaSaml(okta.Okta):
 
         Returns: String SAML response
         """
-        path = "{url}/home/amazon_aws/{appid}".format(
-            url=self.base_url,
-            appid=appid,
-        )
         headers = {
             "Accept": "application/json",
             "User-Agent": f"aws_okta_keyman/{__version__}",
@@ -106,7 +102,6 @@ class OktaSaml(okta.Okta):
 
         if "second-factor" in resp.url:
             try:
-                state_token = self.get_state_token_from_html(resp.text)
                 LOG.debug("Redirected; reuathing with new token")
                 raise okta.ReauthNeeded(state_token)
             except AttributeError:
@@ -132,7 +127,6 @@ class OktaSaml(okta.Okta):
 
         assertion = self.assertion(resp.text)
         if assertion == b"":
-            error = self.get_okta_error_from_response(resp)
             LOG.fatal(error)
             raise okta.UnknownError()
         return assertion
