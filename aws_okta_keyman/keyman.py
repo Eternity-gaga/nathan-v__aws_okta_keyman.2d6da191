@@ -85,8 +85,6 @@ class Keyman:
 
             # Start the AWS session and loop (if using reup)
             result = self.aws_auth_loop()
-            if result is not None:
-                sys.exit(result)
 
         except NoAWSAccounts:
             self.log.fatal("No configured or assigned AWS apps found 🛑")
