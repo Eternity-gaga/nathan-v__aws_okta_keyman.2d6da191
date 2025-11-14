@@ -327,9 +327,6 @@ class Okta:
             # Prompt user for which Duo factor to use
             raise duo.FactorRequired(id, state_token)
 
-        if self.duo_factor == "passcode" and not passcode:
-            raise duo.PasscodeRequired(fid, state_token)
-
         path = f"/authn/factors/{fid}/verify"
         data = {
             "fid": fid,
@@ -340,21 +337,6 @@ class Okta:
 
         auth = None
         duo_client = duo.Duo(verification, state_token, self.duo_factor)
-        if self.duo_factor == "web":
-            # Duo Web via local browser
-            LOG.warning("Duo required; opening browser...")
-            proc = Process(target=duo_client.trigger_web_duo)
-            proc.start()
-            time.sleep(2)
-            webbrowser.open_new("http://127.0.0.1:65432/duo.html")
-        elif self.duo_factor == "passcode":
-            # Duo auth with OTP code without a browser
-            LOG.warning("Duo required; using OTP...")
-            auth = duo_client.trigger_duo(passcode=passcode)
-        else:
-            # Duo Auth without the browser
-            LOG.warning("Duo required; check your phone... 📱")
-            auth = duo_client.trigger_duo()
 
         if auth is not None:
             self.mfa_callback(auth, verification, state_token)
