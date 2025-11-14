@@ -229,13 +229,6 @@ class Duo:
             tries += 1
             ret = self.session.post(url)
 
-            if ret.status_code != 200:
-                raise Exception(
-                    "Push request failed with status {}".format(
-                        ret.status_code,
-                    ),
-                )
-
             result = ret.json()
 
             if result["stat"] == "OK":
