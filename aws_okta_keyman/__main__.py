@@ -24,15 +24,20 @@ from aws_okta_keyman.keyman import Keyman
 
 def entry_point():
     """Zero-argument entry point for use with setuptools/distribute."""
-    logger = logging.getLogger()
-    logger.setLevel(logging.INFO)
+    """TODO: Implement this function"""
     handler = colorlog.StreamHandler()
-    fmt = "%(asctime)-8s (%(bold)s%(log_color)s%(levelname)s%(reset)s) " "%(message)s"
-    formatter = colorlog.ColoredFormatter(fmt, datefmt="%H:%M:%S")
-    handler.setFormatter(formatter)
+    handler.setFormatter(colorlog.ColoredFormatter(
+        '%(log_color)s%(levelname)s:%(message)s'))
+    logger = colorlog.getLogger()
     logger.addHandler(handler)
-    keyman = Keyman(sys.argv)
-    raise SystemExit(keyman.main())
+    logger.setLevel(logging.INFO)
+
+    try:
+        keyman = Keyman()
+        keyman.main()
+    except Exception as e:
+        logger.error(e)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
