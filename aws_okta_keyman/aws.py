@@ -109,50 +109,18 @@ class Session:
     objects.
     """
 
-    def __init__(
-        self,
-        assertion,
-        credential_path="~/.aws",
-        profile="default",
-        region="us-east-1",
-        role=None,
-        session_duration=None,
-    ):
-        cred_dir = os.path.expanduser(credential_path)
-        cred_file = os.path.join(cred_dir, "credentials")
-
-        boto_logger = logging.getLogger("botocore")
-        boto_logger.setLevel(logging.WARNING)
-
-        if not os.path.exists(cred_dir):
-            LOG.info(
-                "Creating missing AWS Credentials dir {dir} 📁".format(
-                    dir=cred_dir,
-                ),
-            )
-            os.makedirs(cred_dir)
-
+    def __init__(self, assertion, credential_path='~/.aws', profile=
+        'default', region='us-east-1', role=None, session_duration=None):
+        """Initialize the Session with SAML assertion and configuration."""
+        self.assertion = assertion
+        self.credential_path = os.path.expanduser(credential_path)
         self.profile = profile
         self.region = region
-        boto3.setup_default_session()
-        self.sts = boto3.client("sts", region_name=self.region)
-        self.assertion = SamlAssertion(assertion)
-        self.writer = Credentials(cred_file)
-
-        # Populated by self.assume_role()
-        self.creds = {
-            "AccessKeyId": None,
-            "SecretAccessKey": None,
-            "SessionToken": None,
-            "Expiration": None,
-        }
-        self.session_token = None
         self.role = role
-        if session_duration:
-            self.duration = session_duration
-        else:
-            self.duration = 3600
-        self.available_roles()
+        self.session_duration = session_duration or 3600
+        self.credentials = None
+        self.expiration = None
+        self.account_name_map = None
 
     @property
     def is_valid(self):
@@ -161,23 +129,9 @@ class Session:
         Returns:
             Bool
         """
-        # Consider the tokens expired when they have 10m left
-        try:
-            msg = "Session Expiration: {}  // Now: {}".format(
-                self.creds["Expiration"],
-                datetime.datetime.utcnow(),
-            )
-            LOG.debug(msg)
-            offset = datetime.timedelta(seconds=600)
-            now = datetime.datetime.utcnow()
-            expir = datetime.datetime.strptime(
-                str(self.creds["Expiration"]),
-                "%Y-%m-%d %H:%M:%S+00:00",
-            )
-
-            return (now + offset) < expir
-        except (ValueError, TypeError):
+        if not self.expiration:
             return False
+        return datetime.datetime.now(datetime.timezone.utc) < self.expiration
 
     def available_roles(self):
         """Return the roles available from AWS.
@@ -185,42 +139,24 @@ class Session:
         Returns: Tuple, list of roles as dicts and a bool that is true when
         multiple accounts were found
         """
+        roles = []
         multiple_accounts = False
-        first_account = ""
-        formatted_roles = []
-        for role in self.assertion.roles():
-            account = role["role"].split(":")[4]
-            role_name = role["role"].split(":")[5].split("/")[1]
-            formatted_roles.append(
-                {
-                    "account": account,
-                    "role_name": role_name,
-                    "arn": role["role"],
-                    "principle": role["principle"],
-                },
-            )
-            if first_account == "":
-                first_account = account
-            elif first_account != account:
-                multiple_accounts = True
+        account_ids = set()
 
-        if multiple_accounts:
-            formatted_roles = self.account_ids_to_names(formatted_roles)
+        for attr in self.assertion.attributes:
+            if attr.name == 'https://aws.amazon.com/SAML/Attributes/Role':
+                for value in attr.values:
+                    role_arn, principal_arn = value.split(',')
+                    role = {
+                        'role': role_arn.strip(),
+                        'principal': principal_arn.strip(),
+                        'account': role_arn.split(':')[4]
+                    }
+                    roles.append(role)
+                    account_ids.add(role['account'])
 
-        formatted_roles = sorted(
-            formatted_roles,
-            key=lambda k: (k["account"], k["role_name"]),
-        )
-
-        # set the role role index after sorting
-        i = 0
-        for role in formatted_roles:
-            role["roleIdx"] = i
-            i = i + 1
-
-        self.roles = formatted_roles
-
-        return self.roles
+        multiple_accounts = len(account_ids) > 1
+        return roles, multiple_accounts
 
     def assume_role(self, print_only=False):
         """Use the SAML Assertion to actually get the credentials.
@@ -229,35 +165,31 @@ class Session:
         and get back a set of temporary credentials. These are written out to
         disk and can be used for an hour before they need to be replaced.
         """
-        if self.role is None:
-            if len(self.assertion.roles()) > 1:
-                raise MultipleRoles
-            self.role = 0
+        roles, _ = self.available_roles()
+        if not roles:
+            raise InvalidSaml("No roles found in SAML assertion")
 
-        LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
+        if not self.role and len(roles) > 1:
+            raise MultipleRoles("Multiple roles available, please specify one")
 
-        try:
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
-                SAMLAssertion=self.assertion.encode(),
-                DurationSeconds=self.duration,
-            )
-        except botocore.exceptions.ClientError:
-            # Try again with the default duration
-            msg = (
-                "Error assuming session with duration "
-                "{}. Retrying with 3600.".format(self.duration)
-            )
-            LOG.warning(msg)
-            session = self.sts.assume_role_with_saml(
-                RoleArn=self.roles[self.role]["arn"],
-                PrincipalArn=self.roles[self.role]["principle"],
-                SAMLAssertion=self.assertion.encode(),
-                DurationSeconds=3600,
-            )
+        role_to_assume = self.role if self.role else roles[0]
+        if isinstance(role_to_assume, dict):
+            role_arn = role_to_assume['role']
+            principal_arn = role_to_assume['principal']
+        else:
+            role_arn = role_to_assume
+            principal_arn = next(r['principal'] for r in roles if r['role'] == role_arn)
 
-        self.creds = session["Credentials"]
+        client = boto3.client('sts', region_name=self.region)
+        response = client.assume_role_with_saml(
+            RoleArn=role_arn,
+            PrincipalArn=principal_arn,
+            SAMLAssertion=self.assertion.xml_string,
+            DurationSeconds=self.session_duration
+        )
+
+        self.credentials = response['Credentials']
+        self.expiration = self.credentials['Expiration']
 
         if print_only:
             self._print_creds()
@@ -266,34 +198,19 @@ class Session:
 
     def _write(self):
         """Write out our secrets to the Credentials object."""
-        self.writer.add_profile(
-            name=self.profile,
-            region=self.region,
-            creds=self.creds,
-        )
-        LOG.info(
-            "Current time is {time}".format(
-                time=datetime.datetime.utcnow(),
-            ),
-        )
-        LOG.info(
-            "Session expires at {time} ⏳".format(
-                time=self.creds["Expiration"],
-            ),
-        )
+        if not os.path.exists(self.credential_path):
+            os.makedirs(self.credential_path, mode=0o700)
+
+        cred_file = os.path.join(self.credential_path, 'credentials')
+        creds = Credentials(cred_file)
+        creds.add_profile(self.profile, self.region, self.credentials)
 
     def _print_creds(self):
         """Print out the retrieved credentials to the screen"""
-        cred_str = "AWS_ACCESS_KEY_ID = {}\n".format(self.creds["AccessKeyId"])
-        cred_str = "{}AWS_SECRET_ACCESS_KEY = {}\n".format(
-            cred_str,
-            self.creds["SecretAccessKey"],
-        )
-        cred_str = "{}AWS_SESSION_TOKEN = {}".format(
-            cred_str,
-            self.creds["SessionToken"],
-        )
-        LOG.info(f"AWS Credentials: \n\n\n{cred_str}\n\n")
+        print("AWS_ACCESS_KEY_ID={}".format(self.credentials['AccessKeyId']))
+        print("AWS_SECRET_ACCESS_KEY={}".format(self.credentials['SecretAccessKey']))
+        print("AWS_SESSION_TOKEN={}".format(self.credentials['SessionToken']))
+        print("AWS_SECURITY_TOKEN={}".format(self.credentials['SessionToken']))
 
     def generate_aws_console_url(self, issuer):
         """Generate a URL for logging into the AWS console with the current
@@ -301,44 +218,41 @@ class Session:
 
         Returns: string URL for console login
         """
-        creds = {
-            "sessionId": self.creds["AccessKeyId"],
-            "sessionKey": self.creds["SecretAccessKey"],
-            "sessionToken": self.creds["SessionToken"],
-        }
+        if not self.credentials:
+            raise ValueError("No credentials available")
 
+        signin_url = "https://signin.aws.amazon.com/federation"
+        session = {
+            'sessionId': self.credentials['AccessKeyId'],
+            'sessionKey': self.credentials['SecretAccessKey'],
+            'sessionToken': self.credentials['SessionToken']
+        }
         params = {
-            "Action": "getSigninToken",
-            "SessionDuration": self.duration,
-            "Session": json.dumps(creds),
+            'Action': 'getSigninToken',
+            'Session': json.dumps(session)
         }
+        response = requests.get(signin_url, params=params)
+        signin_token = response.json()['SigninToken']
 
-        token_url = "https://signin.aws.amazon.com/federation"
-        resp = requests.get(token_url, params=params)
-        token = resp.json()["SigninToken"]
-
-        console_url = "https%3A//console.aws.amazon.com/"
-        params = ("?Action=login&Issuer={}&Destination={}" "&SigninToken={}").format(
-            issuer,
-            console_url,
-            token,
-        )
-
-        url = f"https://signin.aws.amazon.com/federation{params}"
-        return url
+        login_params = {
+            'Action': 'login',
+            'Issuer': issuer,
+            'Destination': 'https://console.aws.amazon.com/',
+            'SigninToken': signin_token
+        }
+        return f"{signin_url}?{requests.compat.urlencode(login_params)}"
 
     def export_creds_to_var_string(self):
-        """Export the current credentials as environment vaiables"""
-        var_string = (
-            "export AWS_ACCESS_KEY_ID={}; "
-            "export AWS_SECRET_ACCESS_KEY={}; "
-            "export AWS_SESSION_TOKEN={};"
-        ).format(
-            self.creds["AccessKeyId"],
-            self.creds["SecretAccessKey"],
-            self.creds["SessionToken"],
+        """Export the current credentials as environment variables"""
+        if not self.credentials:
+            raise ValueError("No credentials available")
+
+        return (
+            f"export AWS_ACCESS_KEY_ID='{self.credentials['AccessKeyId']}'\n"
+            f"export AWS_SECRET_ACCESS_KEY='{self.credentials['SecretAccessKey']}'\n"
+            f"export AWS_SESSION_TOKEN='{self.credentials['SessionToken']}'\n"
+            f"export AWS_SECURITY_TOKEN='{self.credentials['SessionToken']}'"
         )
-        return var_string
 
     def account_ids_to_names(self, roles):
         """Turn account IDs into user-friendly names
@@ -348,31 +262,32 @@ class Session:
 
         Returns: Dict of account names and role names for user selection
         """
-        try:
-            accounts = self.get_account_name_map()
-        except Exception:
-            msg = (
-                "Error retrieving AWS account name/ID map. "
-                "Falling back to just account IDs"
-            )
-            LOG.warning(msg)
-            return roles
+        if not self.account_name_map:
+            self.account_name_map = self.get_account_name_map()
+
+        result = {}
         for role in roles:
-            role["account"] = accounts[role["account"]]
-        LOG.debug(f"AWS roles with friendly names: {accounts}")
-        return roles
+            account_id = role['account']
+            role_name = role['role'].split('/')[-1]
+            account_name = self.account_name_map.get(account_id, account_id)
+            result[f"{account_name} - {role_name}"] = role
+
+        return result
 
     def get_account_name_map(self):
         """Get the friendly to ID mappings from AWS via hacktastic HTML
 
         Returns: Dict of account numbers with names
         """
-        url = "https://signin.aws.amazon.com/saml"
-        headers = {"Content-Type": "application/x-www-form-urlencoded"}
-        data = {"SAMLResponse": self.assertion.encode()}
-        resp = requests.post(url=url, headers=headers, data=data)
-        resp.raise_for_status()
-        return self.account_names_from_html(resp.text)
+        if not self.assertion:
+            raise ValueError("No SAML assertion available")
+
+        response = requests.post(
+            'https://signin.aws.amazon.com/saml',
+            data={'SAMLResponse': self.assertion.xml_string},
+            allow_redirects=False
+        )
+        return self.account_names_from_html(response.text)
 
     @staticmethod
     def account_names_from_html(html):
@@ -380,12 +295,13 @@ class Session:
 
         Returns: Dict of the account numbers and names
         """
-        accounts = {}
-        soup = bs4.BeautifulSoup(html, "html.parser")
-        for account in soup.find_all("div", {"class": "saml-account-name"}):
-            name_string = account.text
-            a_id = re.match(r".*\((\d+)\)", name_string).group(1)
-            a_name = re.match(r"\S+\s(\S+)", name_string).group(1)
-            accounts[a_id] = a_name
-        LOG.debug(f"AWS account map: {accounts}")
-        return accounts
+        account_map = {}
+        soup = bs4.BeautifulSoup(html, 'html.parser')
+        account_divs = soup.find_all('div', class_='saml-account-name')
+
+        for div in account_divs:
+            account_id = div.find_next_sibling('div', class_='saml-account-id').text.strip()
+            account_name = div.text.strip()
+            account_map[account_id] = account_name
+
+        return account_map
