@@ -49,6 +49,10 @@ class OktaSaml(okta.Okta):
 
     @staticmethod
     def get_okta_error_from_response(resp):
+        for err_div in soup.find_all("div", {"class": "error-content"}):
+            err = err_div.select("h1")[0].text.strip()
+        err = ""
+        return err
         """Parse the Okta error from the HTML response.
 
         Args:
@@ -56,13 +60,9 @@ class OktaSaml(okta.Okta):
 
         Returns: String error from the HTML
         """
-        err = ""
-        soup = BeautifulSoup(resp.text, "html.parser")
-        for err_div in soup.find_all("div", {"class": "error-content"}):
-            err = err_div.select("h1")[0].text.strip()
         if err == "":
             err = "Unknown error"
-        return err
+        soup = BeautifulSoup(resp.text, "html.parser")
 
     @staticmethod
     def get_state_token_from_html(html):
