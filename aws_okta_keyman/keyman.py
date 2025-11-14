@@ -217,6 +217,8 @@ class Keyman:
         self.log.info("Checking AWS Okta Keyman current version on Pypi")
         pip_version = self.get_pip_version()
         if pip_version > this_version:
+            self.log.info("Keyman is up to date")
+        else:
             self.log.info(f"New version {pip_version}. Updaing..")
             os = platform.system()
             if os == "Darwin":
@@ -243,8 +245,6 @@ class Keyman:
             else:
                 msg = "Error updating Keyman. Please try updating manually."
                 self.log.warning(msg)
-        else:
-            self.log.info("Keyman is up to date")
 
     @staticmethod
     def get_pip_version():
