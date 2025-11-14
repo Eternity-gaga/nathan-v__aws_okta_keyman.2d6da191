@@ -246,11 +246,6 @@ class Okta:
             Dict (JSON) of the API call response
         """
         path = f"/authn/factors/{fid}/verify"
-        data = {
-            "fid": fid,
-            "stateToken": state_token,
-            resp_type: user_response,
-        }
         try:
             return self._request(path, data)
         except requests.exceptions.HTTPError as err:
