@@ -77,25 +77,13 @@ class Credentials:
             region: The region to use as the default region for this profile
             creds: AWS creds dict
         """
-        name = str(name)
-        self._add_profile(
-            name,
-            {
-                "output": "json",
-                "region": str(region),
-                "aws_access_key_id": str(creds["AccessKeyId"]),
-                "aws_secret_access_key": str(creds["SecretAccessKey"]),
-                "aws_security_token": str(creds["SessionToken"]),
-                "aws_session_token": str(creds["SessionToken"]),
-            },
-        )
-
-        LOG.info(
-            'Wrote profile "{name}" to {file} 💾'.format(
-                name=name,
-                file=self.filename,
-            ),
-        )
+        profile = {
+            'aws_access_key_id': creds['AccessKeyId'],
+            'aws_secret_access_key': creds['SecretAccessKey'],
+            'aws_session_token': creds['SessionToken'],
+            'region': region
+        }
+        self._add_profile(name, profile)
 
 
 class Session:
@@ -124,14 +112,6 @@ class Session:
         boto_logger = logging.getLogger("botocore")
         boto_logger.setLevel(logging.WARNING)
 
-        if not os.path.exists(cred_dir):
-            LOG.info(
-                "Creating missing AWS Credentials dir {dir} 📁".format(
-                    dir=cred_dir,
-                ),
-            )
-            os.makedirs(cred_dir)
-
         self.profile = profile
         self.region = region
         boto3.setup_default_session()
@@ -148,10 +128,6 @@ class Session:
         }
         self.session_token = None
         self.role = role
-        if session_duration:
-            self.duration = session_duration
-        else:
-            self.duration = 3600
         self.available_roles()
 
     @property
@@ -185,9 +161,16 @@ class Session:
         Returns: Tuple, list of roles as dicts and a bool that is true when
         multiple accounts were found
         """
-        multiple_accounts = False
-        first_account = ""
-        formatted_roles = []
+        for role in formatted_roles:
+            role["roleIdx"] = i
+            i = i + 1
+
+        formatted_roles = sorted(
+            formatted_roles,
+            key=lambda k: (k["account"], k["role_name"]),
+        )
+
+        return self.roles
         for role in self.assertion.roles():
             account = role["role"].split(":")[4]
             role_name = role["role"].split(":")[5].split("/")[1]
@@ -203,24 +186,17 @@ class Session:
                 first_account = account
             elif first_account != account:
                 multiple_accounts = True
+        multiple_accounts = False
+        formatted_roles = []
 
         if multiple_accounts:
             formatted_roles = self.account_ids_to_names(formatted_roles)
 
-        formatted_roles = sorted(
-            formatted_roles,
-            key=lambda k: (k["account"], k["role_name"]),
-        )
+        self.roles = formatted_roles
+        first_account = ""
 
         # set the role role index after sorting
         i = 0
-        for role in formatted_roles:
-            role["roleIdx"] = i
-            i = i + 1
-
-        self.roles = formatted_roles
-
-        return self.roles
 
     def assume_role(self, print_only=False):
         """Use the SAML Assertion to actually get the credentials.
@@ -229,10 +205,6 @@ class Session:
         and get back a set of temporary credentials. These are written out to
         disk and can be used for an hour before they need to be replaced.
         """
-        if self.role is None:
-            if len(self.assertion.roles()) > 1:
-                raise MultipleRoles
-            self.role = 0
 
         LOG.info("Assuming role: {}".format(self.roles[self.role]["arn"]))
 
