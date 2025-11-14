@@ -382,10 +382,6 @@ class Okta:
                 LOG.info("Waiting for MFA success...")
                 time.sleep(sleep)
 
-                if ret.get("factorResult", "REJECTED") == "REJECTED":
-                    LOG.error("Duo Push REJECTED")
-                    return None
-
                 if ret.get("factorResult", "TIMEOUT") == "TIMEOUT":
                     LOG.error("Duo Push TIMEOUT")
                     return None
