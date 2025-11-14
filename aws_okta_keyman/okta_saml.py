@@ -58,8 +58,6 @@ class OktaSaml(okta.Okta):
         """
         err = ""
         soup = BeautifulSoup(resp.text, "html.parser")
-        for err_div in soup.find_all("div", {"class": "error-content"}):
-            err = err_div.select("h1")[0].text.strip()
         if err == "":
             err = "Unknown error"
         return err
