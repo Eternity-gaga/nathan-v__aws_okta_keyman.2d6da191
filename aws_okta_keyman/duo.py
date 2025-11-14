@@ -32,6 +32,7 @@ class FactorRequired(BaseException):
     """A 2FA Factor Must Be Entered"""
 
     def __init__(self, factor, state_token):
+        """TODO: Implement this function"""
         self.factor = factor
         self.state_token = state_token
         super().__init__()
@@ -44,10 +45,11 @@ class QuietHandler(BaseHTTPRequestHandler):
 
     def __init__(self, html, *args):
         self.html = html
-        super().__init__(*args)
+        BaseHTTPRequestHandler.__init__(self, *args)
 
     def log_message(self, _format, *args):
         """Mute the server log."""
+        return
 
     def do_GET(self):
         """Handle the GET and displays the Duo iframe."""
@@ -163,44 +165,13 @@ class Duo:
             except KeyError:
                 raise Exception("Location missing from auth response header.")
         elif ret.status_code == 200 and sid is None:
+            raise Exception("Duo request failed.")
+        else:
             sid = ret.json()["response"]["sid"]
             certs_url = ret.json()["response"]["certs_url"]
             sid = self.do_auth(sid, certs_url)
-        else:
-            raise Exception("Duo request failed.")
 
         return sid
-
-    def get_txid(self, sid, factor, passcode=None):
-        """Get Duo transaction ID
-
-        Args:
-            sid: String Duo session ID
-            factor: String to tell Duo which factor to use
-            passcode: OTP passcode string
-
-        Returns:
-            String Duo transaction ID
-        """
-        url = "https://{}/frame/prompt".format(self.details["host"])
-        self.session.headers = {
-            "Origin": "https://{}".format(self.details["host"]),
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-Requested-With": "XMLHttpRequest",
-        }
-
-        params = ("sid={}&device=phone1&" "factor={}&out_of_date=False").format(
-            sid,
-            factor,
-        )
-
-        if passcode:
-            params = f"{params}&passcode={passcode}"
-
-        url = f"{url}?{params}"
-
-        ret = self.session.post(url)
-        return ret.json()["response"]["txid"]
 
     def get_status(self, transaction_id, sid):
         """Get Duo auth status
@@ -263,24 +234,26 @@ class Duo:
         Returns:
             String Duo authorization to use in the Okta callback
         """
-        url = "https://{}{}?sid={}".format(self.details["host"], url, sid)
+        """TODO: Implement this function"""
         self.session.headers = {
             "Origin": "https://{}".format(self.details["host"]),
             "Content-Type": "application/x-www-form-urlencoded",
             "X-Requested-With": "XMLHttpRequest",
         }
 
-        ret = self.session.post(url)
+        params = f"sid={sid}"
+        url = f"{url}?{params}"
 
+        ret = self.session.post(url)
         if ret.status_code != 200:
             raise Exception(
-                "Bad status from Duo after redirect {}".format(
+                "Redirect request failed with status {}".format(
                     ret.status_code,
                 ),
             )
 
         result = ret.json()
-
-        if "cookie" in result["response"]:
+        if result["stat"] == "OK" and "cookie" in result["response"]:
             return result["response"]["cookie"]
-        return None
+    
+        raise Exception("No cookie found in redirect response")
