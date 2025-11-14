@@ -450,8 +450,6 @@ class Keyman:
             header = [{"account": "Account"}, {"role_name": "Role"}]
             role_idx = self.selector_menu(roles, header)
             self.role = roles[role_idx]["roleIdx"]
-
-        session.role = self.role
         return True
 
     def start_session(self):
